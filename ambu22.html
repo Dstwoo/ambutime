@@ -1,0 +1,2381 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <!-- Viewport optimisé pour App Mobile (Notch + Zoom fix) -->
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Suivi Heures Ambulancier</title>
+    
+    <!-- COULEUR DU THEME NAVIGATEUR -->
+    <meta name="theme-color" content="#0056b3">
+    
+    <!-- iOS SETUP -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Mes Heures">
+    
+    <!-- DESCRIPTION -->
+    <meta name="description" content="Application de gestion d'heures et de congés pour ambulanciers">
+
+    <!-- MANIFEST DYNAMIQUE & ICONE (POUR INSTALLATION) -->
+    <link rel="icon" type="image/svg+xml" id="dynamic-favicon">
+    <link rel="apple-touch-icon" id="dynamic-apple-icon">
+    <link rel="manifest" id="my-manifest-placeholder">
+
+    <script>
+        // --- GÉNÉRATION DYNAMIQUE DU MANIFEST & ICONE ---
+        // Cette astuce permet de garder un SEUL fichier tout en ayant une "App installable"
+        
+        // 1. Définition de l'icône en SVG (Léger et net partout)
+        const iconSVG = `data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🚑</text></svg>`;
+        
+        // 2. Application de l'icône aux balises HTML
+        document.getElementById('dynamic-favicon').href = iconSVG;
+        document.getElementById('dynamic-apple-icon').href = iconSVG;
+
+        // 3. Création du contenu du Manifest JSON
+        const manifestData = {
+            "name": "Suivi Heures Ambulancier",
+            "short_name": "Mes Heures",
+            "start_url": ".",
+            "display": "standalone",
+            "background_color": "#f4f7f6",
+            "theme_color": "#0056b3",
+            "orientation": "portrait",
+            "icons": [
+                {
+                    "src": iconSVG,
+                    "sizes": "any",
+                    "type": "image/svg+xml"
+                }
+            ]
+        };
+
+        // 4. Conversion en URL Blob et injection
+        const stringManifest = JSON.stringify(manifestData);
+        const blob = new Blob([stringManifest], {type: 'application/json'});
+        const manifestURL = URL.createObjectURL(blob);
+        document.getElementById('my-manifest-placeholder').setAttribute('href', manifestURL);
+    </script>
+    
+    <style>
+        /* --- BASE & VARIABLES --- */
+        :root {
+            --primary: #0056b3;
+            --primary-light: #e3f2fd;
+            --primary-gradient: linear-gradient(135deg, #0288d1 0%, #0056b3 100%);
+            --primary-shadow: rgba(0, 86, 179, 0.3);
+            --bg: #f4f7f6;
+            --card-bg: #ffffff;
+            --text: #1f2937;
+            --text-light: #6b7280;
+            --border: #e5e7eb;
+            --toggle-track-bureau: #e5e7eb;
+            --toggle-track-ext: #10b981; 
+            --warning: #f59e0b;
+            --danger: #ef4444;
+            
+            /* Historique */
+            --year-bg: #1f2937;     
+            --month-bg: #1565c0;    
+            --week-bg: #ffffff;     
+            
+            /* Safe Area pour mobiles récents */
+            --safe-bottom: env(safe-area-inset-bottom, 20px);
+        }
+
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: var(--bg);
+            margin: 0;
+            padding: 10px;
+            padding-bottom: calc(60px + var(--safe-bottom)); /* Espace pour le scroll bas */
+            color: var(--text);
+        }
+
+        /* --- HEADER & NAV --- */
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 5px 20px 5px;
+        }
+        
+        h1 { 
+            margin: 0; 
+            font-size: 1.4rem; 
+            color: var(--primary); 
+            font-weight: 800; 
+            display: flex; align-items: center; gap: 8px;
+        }
+
+        .btn-icon {
+            background: white;
+            border: 1px solid var(--border);
+            border-radius: 50%;
+            width: 40px; height: 40px;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 1.2rem;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+            cursor: pointer;
+            color: var(--text);
+        }
+
+        /* --- CARDS & LAYOUT --- */
+        .card {
+            background: var(--card-bg);
+            border-radius: 20px;
+            padding: 20px;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+            margin-bottom: 25px;
+            border: 1px solid rgba(0,0,0,0.03);
+            transition: transform 0.2s, border-color 0.2s;
+        }
+
+        .row { display: flex; gap: 12px; margin-bottom: 16px; align-items: center; }
+        .col { flex: 1; }
+        
+        /* Layout spécifique pauses */
+        .pause-row .col:first-child, .pause-row .col:last-child { flex: 0 0 28%; }
+        .pause-row .col:nth-child(2) { flex: 1; }
+        
+        label { display: block; font-size: 0.8rem; color: var(--text-light); margin-bottom: 6px; font-weight: 600; text-transform: uppercase; }
+
+        /* --- INPUTS --- */
+        /* Font-size 16px empèche le zoom auto sur iOS */
+        input[type="date"], input[type="time"], input[type="text"], input[type="number"], select {
+            width: 100%; 
+            padding: 12px; 
+            border: 2px solid #cbd5e1;
+            border-radius: 12px;
+            font-size: 16px; 
+            background: #f1f5f9; 
+            color: #1e293b;
+            transition: all 0.2s ease; 
+            font-family: inherit; 
+            text-align: center; 
+            appearance: none;
+            font-weight: 600;
+        }
+        input:focus, select:focus {
+            border-color: var(--primary); 
+            background: #ffffff; 
+            outline: none; 
+            box-shadow: 0 0 0 3px var(--primary-light);
+        }
+        /* Style spécifique pour les champs de congé */
+        .holiday-input {
+            border-color: #f59e0b !important;
+            background: #fffbeb !important;
+        }
+
+        /* --- CUSTOM MULTI-SELECT --- */
+        .cat-select-wrapper { position: relative; width: 100%; }
+        .cat-select-btn {
+            width: 100%; padding: 12px; border: 2px solid #cbd5e1; border-radius: 12px;
+            background: #f1f5f9; text-align: left; font-weight: 600; color: #1e293b; font-size: 16px;
+            position: relative; cursor: pointer; display: flex; justify-content: space-between; align-items: center;
+        }
+        .cat-select-btn:after { content: '▼'; font-size: 0.8em; opacity: 0.5; margin-left: 10px; }
+        .cat-options {
+            display: none; border: 2px solid #cbd5e1; border-top: none; border-radius: 0 0 12px 12px;
+            background: white; position: absolute; width: 100%; z-index: 100; max-height: 250px; overflow-y: auto;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1); margin-top: -2px; /* Overlap border */
+        }
+        .cat-options.show { display: block; }
+        .cat-option { padding: 12px; border-bottom: 1px solid #f0f0f0; display: flex; align-items: center; gap: 10px; cursor: pointer; text-align: left;}
+        .cat-option:hover { background-color: #f8fafc; }
+        .cat-option input { width: 20px; height: 20px; margin: 0; accent-color: var(--primary); }
+        .cat-option label { margin: 0; color: var(--text); font-weight: normal; font-size: 0.95rem; text-transform: none; cursor: pointer; flex: 1; }
+
+        /* NOUVEAU: Style de l'option Congés */
+        .cat-option-holiday { background-color: #fffbeb; font-weight: bold; }
+        .cat-option-holiday:hover { background-color: #fef3c7; }
+        /* FIX: Masquer la checkbox dans l'option Congés */
+        .cat-option-holiday input { display: none; }
+        .cat-option-holiday { padding-left: 20px; }
+
+
+        /* --- TOGGLE SWITCH --- */
+        .button-group { display: flex; align-items: center; justify-content: center; padding: 0 5px;}
+        .toggle-switch { position: relative; display: inline-block; width: 100%; height: 42px; user-select: none; }
+        .toggle-switch input { opacity: 0; width: 0; height: 0; position: absolute; }
+        .slider-label {
+            position: absolute; cursor: pointer; top: 0; left: 0; right: 0; bottom: 0;
+            background-color: var(--toggle-track-bureau); transition: all 0.3s;
+            border-radius: 50px; display: flex; align-items: center; justify-content: space-between; padding: 0 4px;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.06);
+            z-index: 1; /* Assure que le label est cliquable */
+        }
+        .slider {
+            position: absolute; content: ""; height: 34px; width: calc(50% - 4px); left: 4px; top: 4px;
+            background-color: #ffffff; transition: all 0.3s cubic-bezier(0.4, 0.0, 0.2, 1);
+            border-radius: 50px; box-shadow: 0 2px 4px rgba(0,0,0,0.2); z-index: 2;
+        }
+        input:checked + .slider-label { background-color: var(--toggle-track-ext); }
+        input:checked + .slider-label .slider { transform: translateX(100%); }
+        .label-bureau, .label-ext {
+            z-index: 3; width: 50%; text-align: center; font-size: 0.7rem; font-weight: 800; text-transform: uppercase;
+            transition: color 0.3s; position: relative; pointer-events: none;
+        }
+        .label-bureau { color: var(--text-light); }
+        .label-ext { color: rgba(255,255,255,0.6); }
+        input:checked + .slider-label .label-bureau { color: rgba(255,255,255,0.5); }
+        input:checked + .slider-label .label-ext { color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.2); }
+
+        /* --- RESULTS BOX --- */
+        .results {
+            background: linear-gradient(to right, #e0f2fe, #bae6fd);
+            border-radius: 16px; padding: 20px; display: flex; justify-content: space-around;
+            text-align: center; margin-bottom: 20px; border: 1px solid #bae6fd;
+            box-shadow: inset 0 2px 4px rgba(0,0,0,0.02);
+        }
+        .res-item span { display: block; }
+        .res-label { font-size: 0.75rem; color: #0369a1; text-transform: uppercase; letter-spacing: 1px; font-weight: 700; margin-bottom: 4px; }
+        .res-value { font-size: 1.6rem; font-weight: 800; color: #0c4a6e; }
+
+        /* NOUVEAU: Style pour le bloc Congés */
+        .holidays-summary {
+            background: #fffbeb;
+            border: 1px solid #fef3c7;
+            border-radius: 16px;
+            padding: 15px;
+            margin-bottom: 25px;
+            font-size: 0.9rem;
+            color: #b45309;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.05);
+        }
+        .holidays-summary strong { color: #843200; font-weight: 800; }
+        .holidays-summary div {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 3px 0;
+            border-bottom: 1px dotted #fde68a;
+        }
+        .holidays-summary div:last-child {
+            border-bottom: none;
+            margin-top: 5px;
+            font-size: 1.1rem;
+            font-weight: 800;
+            color: var(--primary);
+        }
+
+        /* --- BUTTONS --- */
+        .btn-save {
+            width: 100%; padding: 16px; background: var(--primary-gradient); color: white;
+            border: none; border-radius: 16px; font-size: 1.1rem; font-weight: 700; cursor: pointer;
+            box-shadow: 0 4px 6px var(--primary-shadow); transition: all 0.2s;
+            display: flex; align-items: center; justify-content: center; gap: 10px;
+        }
+        .btn-save:active { transform: scale(0.98); box-shadow: 0 2px 4px var(--primary-shadow); }
+        
+        /* Style spécifique pour le bouton Congés */
+        .btn-save.holiday-btn {
+            background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+            box-shadow: 0 4px 6px rgba(245, 158, 11, 0.4);
+        }
+        
+        /* Style spécifique pour le bouton Paie */
+        .btn-paie-check {
+            background: #4f46e5;
+            color: white;
+            border: none;
+            padding: 12px 12px; 
+            border-radius: 12px;
+            font-size: 0.85rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.2s;
+            flex-grow: 1; 
+        }
+        
+        /* FIX: Style pour le champ input dans la zone de paie (Agrandissement) */
+        .payslip-check-area .row .input-brut-paie {
+            padding: 12px;
+            font-size: 16px;
+            flex-grow: 1.5; /* Augmentation de la flexibilité pour prendre plus de place */
+            width: 100%; 
+            text-align: right;
+        }
+
+        .btn-secondary {
+            background: white; border: 1px solid var(--border); color: var(--text);
+            font-size: 0.85rem; font-weight: 600; padding: 8px 16px; border-radius: 8px; 
+            cursor: pointer; transition: all 0.2s; display: inline-flex; align-items: center; gap: 6px;
+        }
+        .btn-danger-text {
+            color: var(--text-light); background: transparent; border: none; font-size: 0.8rem;
+            text-decoration: underline; cursor: pointer; padding: 10px; transition: color 0.2s;
+        }
+        .btn-danger-text:hover { color: var(--danger); }
+
+        /* --- HISTORY --- */
+        .history-card { background: var(--card-bg); border-radius: 20px; padding: 20px; box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.05); }
+        .acc-group { margin-bottom: 10px; width: 100%; }
+        
+        .acc-header {
+            width: 100%; box-sizing: border-box; padding: 14px 16px; border-radius: 12px; cursor: pointer;
+            display: flex; justify-content: space-between; align-items: center; font-weight: 700; transition: transform 0.1s;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05); user-select: none; position: relative;
+        }
+        .acc-header:active { transform: scale(0.99); }
+        
+        /* STYLES LARGEUR TOTALE */
+        .acc-year { background: var(--year-bg); color: white; font-size: 1.2rem; z-index: 10; width: 100%; }
+        .acc-month { background: var(--month-bg); color: white; font-size: 1.05rem; margin-top: 5px; width: 100%; }
+        .acc-week { background: #fff; border: 1px solid var(--border); color: var(--text); font-size: 0.95rem; margin-top: 5px; width: 100%; }
+        
+        .acc-icon { transition: transform 0.3s; font-size: 0.8em; opacity: 0.7; }
+        .acc-open > .acc-header .acc-icon { transform: rotate(180deg); }
+        
+        .acc-content { 
+            display: none; 
+            width: 100%; /* S'assure que le contenu prend toute la largeur */
+            padding-top: 5px;
+            animation: slideDown 0.3s ease-out; 
+        }
+        .acc-open > .acc-content { display: block; }
+        @keyframes slideDown { from { opacity: 0; transform: translateY(-10px); } to { opacity: 1; transform: translateY(0); } }
+
+        /* --- TABLE COMPLET AVEC SCROLL --- */
+        .week-table-container { 
+            background: #fff; border-radius: 12px; margin-top: 5px; 
+            border: 1px solid var(--border); 
+            overflow-x: auto; /* Active le scroll horizontal */
+            -webkit-overflow-scrolling: touch; /* Fluidité sur iOS */
+            width: 100%;
+        }
+        
+        table { 
+            width: auto; /* Laisse le tableau prendre la largeur de son contenu */
+            min-width: 100%;
+            border-collapse: collapse; 
+            font-size: 0.8rem; 
+            white-space: nowrap; /* Empêche le texte de passer à la ligne */
+        }
+        
+        th { 
+            background: #f9fafb; text-align: center; padding: 12px 8px; 
+            border-bottom: 1px solid var(--border); color: var(--text-light); 
+            font-size: 0.7rem; font-weight: 800; text-transform: uppercase; 
+        }
+        
+        td { 
+            padding: 10px 8px; border-bottom: 1px solid #f3f4f6; 
+            vertical-align: middle; color: var(--text); text-align: center; 
+        }
+        
+        tr:nth-child(even) { background-color: #fafafa; }
+        tr:last-child td { border-bottom: none; }
+        
+        /* Badges spécifiques */
+        .badge-type { font-size: 0.65rem; padding: 2px 4px; border-radius: 4px; font-weight: bold; margin-top: 2px; display: inline-block;}
+        .badge-ext { background: #dcfce7; color: #15803d; }
+        .badge-bur { background: #f1f5f9; color: #64748b; }
+
+        /* NOUVEAU: Badge pour les Congés */
+        .badge-holiday { background: #fef9c3; color: #a16207; }
+        .badge-ferie { background: #fee2e2; color: #ef4444; }
+        
+        .indemnity-checks { 
+            font-size: 0.75em; margin-top: 4px; 
+            color: #166534; font-weight: 800; 
+            background: #bbf7d0; padding: 3px 6px; 
+            border-radius: 6px; display: inline-block;
+            border: 1px solid #86efac;
+        }
+
+        .btn-del {
+            background: #fef2f2; color: #ef4444; border: none; width: 26px; height: 26px; border-radius: 50%;
+            font-size: 0.9rem; cursor: pointer; display: inline-flex; align-items: center; justify-content: center;
+        }
+
+        .weekly-total { padding: 15px; font-size: 0.95rem; display: flex; justify-content: space-between; font-weight: 700; border-top: 1px solid var(--border); }
+        .obs-container { padding: 10px 15px; background-color: #fffbeb; border-top: 1px solid #fef3c7; display: flex; align-items: center; gap: 10px; }
+        .obs-input { flex: 1; padding: 8px; border: 1px solid #d1d5db; border-radius: 6px; font-size: 0.9rem; background: #fff; text-align: left;}
+        .btn-obs-save { background: var(--primary); color: white; border: none; border-radius: 6px; padding: 8px 12px; cursor: pointer; }
+
+        .btn-export-mini {
+            background: rgba(255,255,255,0.2); border: none; border-radius: 6px; padding: 4px 8px; margin-right: 5px;
+            font-size: 0.75rem; cursor: pointer; color: inherit; display: inline-flex; align-items: center; gap: 4px; font-weight: 600;
+        }
+        .acc-week .btn-export-mini { color: var(--text-light); border: 1px solid var(--border); background: #fff; }
+        .total-badge { background: rgba(255,255,255,0.2); padding: 4px 10px; border-radius: 20px; font-size: 0.85em; font-weight: normal; min-width: 50px; text-align: center; }
+        .acc-week .total-badge { background: #f3f4f6; color: var(--text); font-weight: 700; }
+        
+        .eff-badge { display: inline-block; font-size: 0.7rem; margin-top: 2px; padding: 1px 4px; border-radius: 4px; background-color: #f3f4f6; color: #4b5563; font-weight: normal; }
+        .diff-pos { color: #d97706; font-weight: bold; }
+        .diff-neg { color: #059669; font-weight: bold; }
+        
+        /* Badge Total Panier Mois */
+        .month-panier-badge {
+            font-size: 0.9rem; background: rgba(255,255,255,0.2); padding: 2px 10px; border-radius: 12px; margin-right: 10px; border:1px solid rgba(255,255,255,0.3);
+        }
+        
+        /* NOUVEAU: Style pour la zone de résultat du contrôle de paie */
+        .payslip-check-result {
+            margin-top: 10px;
+            padding: 8px;
+            border-radius: 8px;
+            font-size: 0.9rem;
+            font-weight: 700;
+            text-align: center;
+        }
+        .result-ok {
+            background-color: #dcfce7;
+            color: #15803d;
+        }
+        .result-error {
+            background-color: #fee2e2;
+            color: #ef4444;
+        }
+        /* Style des détails de calcul */
+        .calc-details {
+            margin-top: 15px;
+            padding: 15px;
+            background: #fff;
+            border-radius: 12px;
+            border: 1px solid var(--border);
+            text-align: left;
+        }
+        .calc-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 5px 0;
+            font-size: 0.85rem;
+            border-bottom: 1px dotted #f0f0f0;
+        }
+        .calc-row:last-child {
+            border-bottom: none;
+            font-weight: bold;
+            font-size: 1rem;
+            margin-top: 10px;
+            color: var(--primary);
+        }
+        .calc-label {
+            color: var(--text-light);
+        }
+
+        /* Responsive Paycheck Area Layout */
+        .payslip-check-area .row input {
+            padding: 12px;
+            font-size: 16px;
+        }
+        
+        /* Media query pour les petits écrans: le bouton passe sous l'input */
+        @media (max-width: 600px) {
+            .payslip-check-area .row {
+                flex-direction: column;
+                gap: 10px;
+            }
+            .payslip-check-area .row input,
+            .payslip-check-area .row button {
+                width: 100%;
+                margin-top: 0;
+            }
+            .payslip-check-area .row button {
+                margin-top: 5px; 
+                padding: 12px; /* Augmenter la taille du bouton sur mobile */
+            }
+        }
+
+
+        /* --- MODALS --- */
+        .custom-modal-overlay { 
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%; 
+            background: rgba(0,0,0,0.6); display: none; align-items: center; justify-content: center; 
+            z-index: 2000; backdrop-filter: blur(4px); 
+        }
+        .custom-modal-box { 
+            background: white; padding: 25px; border-radius: 24px; 
+            max-width: 90%; width: 340px; text-align: center; 
+            box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); 
+            animation: popIn 0.3s; 
+            max-height: 90vh; overflow-y: auto;
+        }
+        @keyframes popIn { from { transform: scale(0.9); opacity: 0; } to { transform: scale(1); opacity: 1; } }
+        
+        .modal-title { font-size: 1.2rem; font-weight: 800; color: var(--text); margin-bottom: 15px; }
+        .modal-section { text-align: left; margin-bottom: 15px; border-bottom: 1px solid #f0f0f0; padding-bottom: 15px; }
+        .modal-section label { color: var(--text); margin-top: 10px; }
+        
+        .modal-btn { padding: 12px 0; width: 120px; margin: 5px; border: none; border-radius: 12px; cursor: pointer; font-weight: bold; font-size: 1rem; }
+        .modal-btn-yes { background: var(--primary-gradient); color: white; box-shadow: 0 4px 6px var(--primary-shadow); width: 100%; }
+        .modal-btn-no { background: #f3f4f6; color: var(--text); }
+        .close-modal-top { position: absolute; top: 15px; right: 15px; background: none; border: none; font-size: 1.5rem; color: #999; cursor: pointer; }
+
+        .hidden { display: none; }
+
+        /* --- BACKUP AREA --- */
+        .backup-area { margin-top: 30px; padding: 20px; background: #eef2ff; border-radius: 16px; border: 1px dashed #6366f1; text-align: center; }
+        .backup-btn { background: #4f46e5; color: white; border: none; padding: 8px 16px; border-radius: 8px; font-size: 0.85rem; font-weight: 600; cursor: pointer; }
+        #restoreInput { display: none; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>🚑 Mes Heures</h1>
+        <button class="btn-icon" onclick="openSettings()" aria-label="Paramètres">⚙️</button>
+    </header>
+
+    <!-- NOUVEAU: BLOC RÉSUMÉ CONGÉS -->
+    <div id="holidaysSummary" class="holidays-summary hidden">
+        <div style="font-weight:700; color:#b45309; font-size:1rem; padding-bottom:5px; margin-bottom:5px;" id="holidaySummaryTitle">
+            <span>Statut Congés (Total Cumulé)</span>
+            <span>Jours</span>
+        </div>
+        <div>
+            <span>Total Jours Annuels</span>
+            <span id="totalJoursAnnuels">--</span>
+        </div>
+        <div>
+            <span>Jours Posés (Lundi-Samedi, hors Fériés)</span>
+            <span id="joursPoses">--</span>
+        </div>
+        <div>
+            <span>Jours Restants</span>
+            <strong id="joursRestants">--</strong>
+        </div>
+    </div>
+    
+    <!-- FORMULAIRE DE SAISIE -->
+    <div class="card" id="inputCard">
+        <!-- MENU DÉROULANT MULTI-SÉLECTION CATÉGORIE -->
+        <div class="row" style="margin-bottom: 15px;">
+            <div class="col">
+                <label>Catégorie(s) de service</label>
+                <div class="cat-select-wrapper" id="catWrapper">
+                    <div class="cat-select-btn" onclick="toggleCatMenu()" id="catSelectBtn">
+                        Sélectionner...
+                    </div>
+                    <div class="cat-options" id="catOptions">
+                        <!-- FIX: L'option Congés est désormais un radio-bouton visuel (sans case à cocher visible) -->
+                        <div class="cat-option cat-option-holiday" onclick="toggleCheckbox(this)">
+                            <input type="checkbox" value="Congés">
+                            <label>🌴 Congés</label>
+                        </div>
+                        <div class="cat-option" onclick="toggleCheckbox(this)">
+                            <input type="checkbox" value="Permanence">
+                            <label>Permanence</label>
+                        </div>
+                        <div class="cat-option" onclick="toggleCheckbox(this)">
+                            <input type="checkbox" value="Service de nuit">
+                            <label>Service de nuit</label>
+                        </div>
+                        <div class="cat-option" onclick="toggleCheckbox(this)">
+                            <input type="checkbox" value="Garde SAMU">
+                            <label>Garde SAMU</label>
+                        </div>
+                        <div class="cat-option" onclick="toggleCheckbox(this)">
+                            <input type="checkbox" value="Garde jour férié">
+                            <label>Garde jour férié</label>
+                        </div>
+                        <div class="cat-option" onclick="toggleCheckbox(this)">
+                            <input type="checkbox" value="Dimanche">
+                            <label>Dimanche</label>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- NOUVEAU: Champs de Saisie pour Congés (visible si Congés est sélectionné) -->
+        <div id="holidayInputFields" class="hidden">
+            <div class="row"><label>Période de Congés</label></div>
+            <div class="row">
+                <div class="col"><label>Début du congé</label><input type="date" id="holidayStartInput" class="holiday-input"></div>
+                <div class="col"><label>Fin du congé (inclus)</label><input type="date" id="holidayEndInput" class="holiday-input"></div>
+            </div>
+            <div style="font-size:0.75rem; color:var(--text-light); text-align:center; margin-bottom:15px;">
+                Un jour de congé sera enregistré pour chaque jour de cette période.
+            </div>
+        </div>
+        <!-- FIN NOUVEAU: Champs Congés -->
+
+        <!-- CHAMPS CLASSIQUES (Masqués si Congés est sélectionné) -->
+        <div id="regularInputFields">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+                <label>Date du service</label>
+                <button class="btn-secondary" onclick="resetForm()" style="padding:4px 8px; font-size:0.75rem;">Nouveau</button>
+            </div>
+            <div class="row">
+                <input type="date" id="dateInput">
+            </div>
+            <div class="row">
+                <div class="col"><label>Début</label><input type="time" id="startInput" onchange="calculer()"></div>
+                <div class="col"><label>Fin</label><input type="time" id="endInput" onchange="calculer()"></div>
+            </div>
+            
+            <!-- PAUSES -->
+            <div id="pauseContainer">
+                <!-- P1 -->
+                <div class="row" style="margin-bottom:5px;"><div class="col"><label>Pause 1</label></div></div>
+                <div class="row pause-row">
+                    <input type="time" class="col" id="p1s" onchange="calculer()">
+                    <div class="col button-group">
+                        <div class="toggle-switch">
+                            <input type="checkbox" id="p1Toggle" onchange="handlePauseToggle('p1', this)">
+                            <label for="p1Toggle" class="slider-label">
+                                <span class="label-bureau">Bureau</span><span class="label-ext">Ext</span><span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <input type="time" class="col" id="p1e" onchange="calculer()">
+                </div>
+                <input type="hidden" id="p1Type" value="bureau">
+                
+                <!-- P2 -->
+                <div class="row" style="margin-bottom:5px;"><div class="col"><label>Pause 2</label></div></div>
+                <div class="row pause-row">
+                    <input type="time" class="col" id="p2s" onchange="calculer()">
+                    <div class="col button-group">
+                        <div class="toggle-switch">
+                            <input type="checkbox" id="p2Toggle" onchange="handlePauseToggle('p2', this)">
+                            <label for="p2Toggle" class="slider-label">
+                                <span class="label-bureau">Bureau</span><span class="label-ext">Ext</span><span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <input type="time" class="col" id="p2e" onchange="calculer()">
+                </div>
+                <input type="hidden" id="p2Type" value="bureau">
+                
+                <!-- P3 -->
+                <div class="row" style="margin-bottom:5px;"><div class="col"><label>Pause 3</label></div></div>
+                <div class="row pause-row">
+                    <input type="time" class="col" id="p3s" onchange="calculer()">
+                    <div class="col button-group">
+                        <div class="toggle-switch">
+                            <input type="checkbox" id="p3Toggle" onchange="handlePauseToggle('p3', this)">
+                            <label for="p3Toggle" class="slider-label">
+                                <span class="label-bureau">Bureau</span><span class="label-ext">Ext</span><span class="slider"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <input type="time" class="col" id="p3e" onchange="calculer()">
+                </div>
+                <input type="hidden" id="p3Type" value="bureau">
+            </div>
+
+            <div class="results">
+                <div class="res-item"><span class="res-label">Amplitude</span><span class="res-value" id="dispAmp">--h--</span></div>
+                <div class="res-item"><span class="res-label">Effectif</span><span class="res-value" id="dispEff">--h--</span></div>
+            </div>
+        </div>
+        <!-- FIN CHAMPS CLASSIQUES -->
+
+        <input type="hidden" id="editingId" value="">
+        <!-- Le bouton est adapté selon le mode de saisie -->
+        <button class="btn-save" id="saveButton" onclick="sauvegarder()"><span>💾</span> ENREGISTRER</button>
+    </div>
+
+    <!-- HISTORIQUE -->
+    <div class="history-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:15px; padding-bottom:10px; border-bottom:1px solid #f0f0f0;">
+            <h3 style="margin:0; font-size:1.1rem; color:#333;">Historique</h3>
+            <button class="btn-secondary" onclick="exportCSV()">📥 Export Total</button>
+        </div>
+        <div id="historyList">Chargement...</div>
+    </div>
+
+    <!-- ZONE SAUVEGARDE JSON -->
+    <div class="backup-area">
+        <span style="display:block; margin-bottom:10px; font-weight:bold; color:#4338ca;">Sauvegarde / Transfert</span>
+        <button class="backup-btn" onclick="downloadJSON()">Sauvegarder les données (JSON)</button>
+        <div style="margin-top:10px;">
+            <button class="btn-secondary" style="color:#4f46e5; border-color:#4f46e5;" onclick="document.getElementById('restoreInput').click()">Restaurer un fichier</button>
+            <input type="file" id="restoreInput" accept=".json" onchange="restoreJSON(this)" onclick="this.value=null">
+        </div>
+    </div>
+    
+    <div style="text-align:center; margin: 40px 0;">
+        <button class="btn-danger-text" onclick="resetAll()">🗑 Supprimer toutes les données</button>
+        <br><span style="font-size:0.7rem; color:#ccc;">v4.2 Fix Calcul Congés (Retour 7h fixe)</span>
+    </div>
+
+    <!-- MODAL PARAMETRES -->
+    <div id="settingsModal" class="custom-modal-overlay">
+        <div class="custom-modal-box" style="text-align:left;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <span class="modal-title" style="margin:0;">Paramètres</span>
+                <button onclick="closeSettings()" style="background:none; border:none; font-size:1.5rem;">&times;</button>
+            </div>
+            
+            <div class="modal-section">
+                <label>👤 Profil</label>
+                <input type="text" id="setUserName" placeholder="Nom" style="margin-top:5px;">
+                <input type="text" id="setUserJob" placeholder="Emploi (ex: Ambulancier)" style="margin-top:5px;">
+                
+                <!-- NOUVEAU: Date d'embauche -->
+                <label style="margin-top: 15px;">📅 Date d'embauche</label>
+                <input type="date" id="setUserHireDate" style="margin-top:5px;">
+            </div>
+
+            <!-- [MODIF TAUX] : AJOUT DU SÉLECTEUR DE TAUX -->
+            <div class="modal-section">
+                <label>📊 Taux d'Activité</label>
+                <select id="setActivityRate" style="margin-top:5px;">
+                    <option value="1">100 % (Temps plein)</option>
+                    <option value="0.8">80 % (Temps partiel)</option>
+                    <option value="0.5">50 % (Mi-temps)</option>
+                </select>
+                <div style="font-size:0.75rem; color:#666; margin-top:5px;">
+                    Affecte les plafonds horaires, les seuils d'heures sup. et la valeur des congés.
+                </div>
+            </div>
+            
+            <!-- NOUVEAU: Taux Horaire -->
+            <div class="modal-section">
+                <label>💰 Taux Horaire (€)</label>
+                <div class="row" style="margin-top:5px;">
+                    <div class="col" style="flex:2; font-size:0.8rem; display:flex; align-items:center;">Montant Horaire (€)</div>
+                    <div class="col"><input type="number" id="setUserHourlyRate" step="0.01" placeholder="0.00" style="text-align:right;"></div>
+                </div>
+            </div>
+
+            <!-- ANCIEN NOUVEAU : PRIX DU PANIER -->
+            <div class="modal-section">
+                <label>🍽 Indemnité Repas (Panier)</label>
+                <div class="row" style="margin-top:5px;">
+                    <div class="col" style="flex:2; font-size:0.8rem; display:flex; align-items:center;">Montant unitaire (€)</div>
+                    <div class="col"><input type="number" id="setMealPrice" step="0.10" placeholder="0.00" style="text-align:right;"></div>
+                </div>
+            </div>
+
+            <div class="modal-section">
+                <label>⏱ Créneaux Indemnités</label>
+                <div class="row" style="margin-top:5px; margin-bottom:5px;">
+                    <div class="col" style="font-size:0.8rem;">Midi Début</div>
+                    <div class="col"><input type="time" id="setLunchStart"></div>
+                </div>
+                <div class="row" style="margin-bottom:10px;">
+                    <div class="col" style="font-size:0.8rem;">Midi Fin</div>
+                    <div class="col"><input type="time" id="setLunchEnd"></div>
+                </div>
+                <div class="row" style="margin-bottom:5px;">
+                    <div class="col" style="font-size:0.8rem;">Soir Début</div>
+                    <div class="col"><input type="time" id="setDinnerStart"></div>
+                </div>
+                <div class="row">
+                    <div class="col" style="font-size:0.8rem;">Soir Fin</div>
+                    <div class="col"><input type="time" id="setDinnerEnd"></div>
+                </div>
+            </div>
+
+            <button class="modal-btn modal-btn-yes" onclick="saveSettings()">Enregistrer</button>
+        </div>
+    </div>
+
+    <!-- MODAL ALERT/CONFIRM -->
+    <div id="customAlertModal" class="custom-modal-overlay">
+        <div class="custom-modal-box">
+            <p id="alertMessage" style="font-size:1.1rem; color:#333; margin-bottom:20px;"></p>
+            <button id="alertOk" class="modal-btn modal-btn-yes">OK</button>
+        </div>
+    </div>
+    
+    <div id="customConfirmModal" class="custom-modal-overlay">
+        <div class="custom-modal-box">
+            <p id="confirmMessage" style="font-size:1.1rem; color:#333; margin-bottom:20px;"></p>
+            <div style="display:flex; justify-content:center; gap:10px;">
+                <button id="confirmYes" class="modal-btn modal-btn-yes">Oui</button>
+                <button id="confirmNo" class="modal-btn modal-btn-no">Non</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- NOUVEAU MODAL SUPPRESSION CONGÉS -->
+    <div id="deleteHolidayModal" class="custom-modal-overlay">
+        <div class="custom-modal-box">
+            <p style="font-size:1.1rem; color:#333; margin-bottom:10px; font-weight:bold;">Supprimer des Congés</p>
+            <p id="holidayDeleteInfo" style="font-size:0.95rem; color:#666; margin-bottom:20px;"></p>
+            <div style="display:flex; flex-direction:column; gap:10px;">
+                <button id="btnDelPeriod" class="modal-btn modal-btn-yes" style="background:#ef4444; box-shadow:0 4px 6px rgba(239, 68, 68, 0.4);">Supprimer toute la période</button>
+                <button id="btnDelDay" class="modal-btn modal-btn-yes" style="background:#f59e0b; box-shadow:0 4px 6px rgba(245, 158, 11, 0.4);">Supprimer juste ce jour</button>
+                <button id="btnDelCancel" class="modal-btn modal-btn-no">Annuler</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONSTANTES & CONFIGURATION ---
+        const DB_KEY = 'ambulance_db_v2';
+        const OBS_KEY = 'ambulance_obs';
+        const SETTINGS_KEY = 'ambulance_settings';
+        
+        // Configuration Congés
+        const TOTAL_JOURS_CONGES_ANNUELS = 30; // 🎯 MODIFIER ICI le total de jours annuels
+        
+        // [MODIF TAUX] : La constante HEURES_CONGE_PAR_JOUR devient dépendante du taux. 
+        // 7.0 est la base 100%. Sera recalculé via getActivityRate().
+        const BASE_HEURES_CONGE_PAR_JOUR_100 = 7.0; 
+        
+        // Plafond Heures Hebdomadaires Effectives
+        const MAX_HEURES_HEBDOMADAIRES_EFF_BASE = 35; // Base 100%
+        
+        // Constantes de calcul de paie
+        const MAX_HEURES_BASE_SEMAINE_100 = 35; // Base 100%
+        const SEUIL_H_SUP_25_BASE = 8; // Base 100% (8h supp possibles à 25%)
+        const TAUX_H_SUP_25 = 1.25; 
+        const TAUX_H_SUP_50 = 1.50;
+        const PRECISION_ECART_PAIE = 1.0; 
+        
+        // Liste des jours fériés pour 2026 (à mettre à jour chaque année)
+        const JOURS_FERIES = [
+          "2026-01-01", 
+          "2026-04-06", 
+          "2026-05-01", 
+          "2026-05-08", 
+          "2026-05-14", 
+          "2026-05-25", 
+          "2026-07-14", 
+          "2026-08-15", 
+          "2026-11-01", 
+          "2026-11-11", 
+          "2026-12-25", 
+        ];
+
+        // Configuration par défaut (si pas de réglages)
+        const DEFAULT_SETTINGS = {
+            lunchStart: "11:00", lunchEnd: "14:30",
+            dinnerStart: "18:30", dinnerEnd: "22:00",
+            userName: "", userJob: "",
+            mealPrice: 0,
+            userHourlyRate: 0, 
+            userHireDate: "",
+            activityRate: 1 // [MODIF TAUX] : 1 = 100%, 0.8 = 80%, etc.
+        };
+
+        // --- INITIALISATION ---
+        const todayStr = new Date().toISOString().split('T')[0];
+        document.getElementById('dateInput').value = todayStr;
+        
+        // Load Settings
+        let currentSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || JSON.stringify(DEFAULT_SETTINGS));
+        
+        // [MODIF TAUX] : Fonction utilitaire pour récupérer le taux
+        function getActivityRate() {
+            // Retourne le taux (1, 0.8, 0.5) ou 1 par défaut
+            return parseFloat(currentSettings.activityRate) || 1;
+        }
+
+        // --- LOGIQUE MODALS (Alerts et Confirms custom) ---
+        function showCustomAlert(msg) {
+            document.getElementById('alertMessage').textContent = msg;
+            document.getElementById('customAlertModal').style.display = 'flex';
+            document.getElementById('alertOk').onclick = () => document.getElementById('customAlertModal').style.display = 'none';
+        }
+        function showCustomConfirm(msg, onConfirm) {
+            document.getElementById('confirmMessage').textContent = msg;
+            const modal = document.getElementById('customConfirmModal');
+            modal.style.display = 'flex';
+            document.getElementById('confirmYes').onclick = () => { modal.style.display = 'none'; onConfirm(); };
+            document.getElementById('confirmNo').onclick = () => { modal.style.display = 'none'; };
+        }
+        function resetAll() {
+            showCustomConfirm("TOUT EFFACER ? Cette action est irréversible.", () => {
+                localStorage.removeItem(DB_KEY);
+                localStorage.removeItem(OBS_KEY);
+                localStorage.removeItem(SETTINGS_KEY);
+                location.reload();
+            });
+        }
+        
+        // --- LOGIQUE MULTI-SÉLECTION CATÉGORIE ---
+        
+        function toggleCatMenu() {
+            const menu = document.getElementById('catOptions');
+            const isOpen = menu.classList.contains('show');
+            document.querySelectorAll('.cat-options').forEach(el => el.classList.remove('show'));
+            if (!isOpen) menu.classList.add('show');
+        }
+        
+        function toggleCheckbox(div) {
+            const checkbox = div.querySelector('input[type="checkbox"]');
+            const isHolidayOption = checkbox.value === 'Congés';
+            
+            let nextState = !checkbox.checked;
+
+            if (isHolidayOption) {
+                nextState = true; 
+                document.querySelectorAll('#catOptions input[type="checkbox"]').forEach(cb => {
+                    cb.checked = (cb === checkbox);
+                });
+            } else {
+                if(checkbox.checked) { 
+                    nextState = false;
+                }
+                const holidayCheckbox = document.querySelector('#catOptions input[value="Congés"]');
+                if (holidayCheckbox && holidayCheckbox.checked) {
+                    holidayCheckbox.checked = false;
+                }
+                checkbox.checked = nextState;
+            }
+            
+            updateCatDisplay();
+            toggleHolidayFields(); 
+        }
+
+        document.addEventListener('click', function(e) {
+            const wrapper = document.getElementById('catWrapper');
+            if (!wrapper.contains(e.target)) {
+                document.getElementById('catOptions').classList.remove('show');
+            }
+        });
+
+        function clearHolidaySelection(e) {
+            e.stopPropagation(); // Empêche l'ouverture du menu déroulant
+            const holidayCheckbox = document.querySelector('#catOptions input[value="Congés"]');
+            if (holidayCheckbox) {
+                holidayCheckbox.checked = false;
+            }
+            updateCatDisplay();
+            toggleHolidayFields();
+        }
+
+        function updateCatDisplay() {
+            const checkboxes = document.querySelectorAll('#catOptions input[type="checkbox"]:checked');
+            const btn = document.getElementById('catSelectBtn');
+            const isHolidaySelected = Array.from(checkboxes).some(cb => cb.value === 'Congés');
+
+            if (isHolidaySelected) {
+                // Modification ici : Ajout de la croix pour fermer
+                btn.innerHTML = `<div style="display:flex; align-items:center; gap:8px;">
+                    <span>🌴 Congés</span>
+                    <span onclick="clearHolidaySelection(event)" style="background:#fee2e2; color:#ef4444; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; font-size:0.75rem; font-weight:bold; box-shadow: 0 1px 2px rgba(0,0,0,0.1);">✕</span>
+                </div>`;
+                btn.style.color = "#d97706";
+            } else if (checkboxes.length === 0) {
+                btn.textContent = "Sélectionner...";
+                btn.style.color = "#1e293b";
+            } else if (checkboxes.length === 1) {
+                btn.textContent = checkboxes[0].value;
+                btn.style.color = "var(--primary)";
+            } else {
+                btn.textContent = checkboxes.length + " sélectionnés";
+                btn.style.color = "var(--primary)";
+            }
+        }
+        
+        function toggleHolidayFields() {
+            const checkboxes = document.querySelectorAll('#catOptions input[type="checkbox"]:checked');
+            const isHolidaySelected = Array.from(checkboxes).some(cb => cb.value === 'Congés');
+
+            const holidayFields = document.getElementById('holidayInputFields');
+            const regularFields = document.getElementById('regularInputFields');
+            const saveButton = document.getElementById('saveButton');
+            
+            if (isHolidaySelected) {
+                holidayFields.classList.remove('hidden');
+                regularFields.classList.add('hidden');
+                saveButton.classList.add('holiday-btn');
+                saveButton.innerHTML = '<span>🗓️</span> VALIDER CONGÉS';
+            } else {
+                holidayFields.classList.add('hidden');
+                regularFields.classList.remove('hidden');
+                saveButton.classList.remove('holiday-btn');
+                saveButton.innerHTML = '<span>💾</span> ENREGISTRER';
+                calculer();
+            }
+        }
+
+        function getSelectedCategories() {
+            const checkboxes = document.querySelectorAll('#catOptions input[type="checkbox"]:checked');
+            const values = Array.from(checkboxes).map(cb => cb.value);
+            return values.join(' + ');
+        }
+
+        function setCategories(catString) {
+            document.querySelectorAll('#catOptions input[type="checkbox"]').forEach(cb => cb.checked = false);
+            if (!catString) {
+                updateCatDisplay();
+                toggleHolidayFields(); 
+                return;
+            }
+            const cats = catString.split(' + ');
+            cats.forEach(val => {
+                const cb = document.querySelector(`#catOptions input[value="${val}"]`);
+                if(cb) cb.checked = true;
+            });
+            updateCatDisplay();
+            toggleHolidayFields();
+        }
+
+        // --- LOGIQUE TEMPS ---
+        function getMinutes(timeStr) {
+            if (!timeStr) return null;
+            const [h, m] = timeStr.split(':').map(Number);
+            return h * 60 + m;
+        }
+
+        function minsToStrDisplay(mins) {
+            if (mins === null || isNaN(mins)) return "--h--";
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return `${h}h${m < 10 ? '0' : ''}${m}`;
+        }
+        
+        function minsToStr(mins) {
+            if (mins === null || isNaN(mins) || mins < 0) return "00:00"; // FIX: ensure positive time formatting
+            const h = Math.floor(mins / 60);
+            const m = mins % 60;
+            return `${h < 10 ? '0' : ''}${h}:${m < 10 ? '0' : ''}${m}`; 
+        }
+        
+        function minsToHoursDec(mins) {
+            if (mins === null || isNaN(mins)) return 0;
+            return mins / 60;
+        }
+
+        function calculer() {
+            const start = getMinutes(document.getElementById('startInput').value);
+            const end = getMinutes(document.getElementById('endInput').value);
+            
+            if (start === null || end === null) {
+                document.getElementById('dispAmp').textContent = "--h--";
+                document.getElementById('dispEff').textContent = "--h--";
+                return null;
+            }
+
+            let duration = end - start;
+            if (duration < 0) duration += 1440;
+
+            let p1Saisie = 0, p2Saisie = 0, p3Saisie = 0;
+            const p1s = getMinutes(document.getElementById('p1s').value); const p1e = getMinutes(document.getElementById('p1e').value);
+            const p2s = getMinutes(document.getElementById('p2s').value); const p2e = getMinutes(document.getElementById('p2e').value);
+            const p3s = getMinutes(document.getElementById('p3s').value); const p3e = getMinutes(document.getElementById('p3e').value);
+            
+            if (p1s !== null && p1e !== null) { let d = p1e - p1s; if (d < 0) d += 1440; p1Saisie = d; }
+            if (p2s !== null && p2e !== null) { let d = p2e - p2s; if (d < 0) d += 1440; p2Saisie = d; }
+            if (p3s !== null && p3e !== null) { let d = p3e - p3s; if (d < 0) d += 1440; p3Saisie = d; }
+            
+            const totalPauseSaisie = p1Saisie + p2Saisie + p3Saisie;
+            const effectif = Math.max(0, duration - totalPauseSaisie);
+
+            document.getElementById('dispAmp').textContent = minsToStrDisplay(duration);
+            document.getElementById('dispEff').textContent = minsToStrDisplay(effectif);
+
+            return { amp: duration, eff: effectif, pauseSaisie: totalPauseSaisie };
+        }
+
+        function handlePauseToggle(pauseId, checkbox) {
+            document.getElementById(pauseId + 'Type').value = checkbox.checked ? 'ext' : 'bureau';
+            calculer();
+        }
+
+        // --- LOGIQUE DATE & JOURS FÉRIES / SEMAINES ---
+        function parseLocalYYYYMMDD(dateStr) {
+            if(!dateStr) return null;
+            const parts = dateStr.split('-');
+            // Correction: Utilisez 12h pour éviter les problèmes de fuseau horaire lors de la création d'objets Date à minuit.
+            return new Date(parts[0], parts[1] - 1, parts[2], 12, 0, 0); 
+        }
+
+        function getMonday(d) {
+            d = new Date(d);
+            var day = d.getDay(),
+                diff = d.getDate() - day + (day == 0 ? -6 : 1); 
+            return new Date(d.setDate(diff));
+        }
+
+        function getWeekNumber(d) {
+            d = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+            d.setUTCDate(d.getUTCDate() + 4 - (d.getUTCDay()||7));
+            var yearStart = new Date(Date.UTC(d.getUTCFullYear(),0,1));
+            var weekNo = Math.ceil(( ( (d - yearStart) / 86400000) + 1)/7);
+            return [d.getUTCFullYear(), weekNo];
+        }
+
+        function isFerie(dateStr) {
+            return JOURS_FERIES.includes(dateStr);
+        }
+
+        // --- GESTION PARAMÈTRES ---
+        function openSettings() {
+            document.getElementById('setUserName').value = currentSettings.userName || "";
+            document.getElementById('setUserJob').value = currentSettings.userJob || "";
+            
+            document.getElementById('setUserHireDate').value = currentSettings.userHireDate || "";
+            document.getElementById('setUserHourlyRate').value = currentSettings.userHourlyRate || 0;
+            
+            // [MODIF TAUX] : Chargement de la valeur du taux
+            document.getElementById('setActivityRate').value = currentSettings.activityRate || "1";
+
+            document.getElementById('setMealPrice').value = currentSettings.mealPrice || 0; 
+            document.getElementById('setLunchStart').value = currentSettings.lunchStart;
+            document.getElementById('setLunchEnd').value = currentSettings.lunchEnd;
+            document.getElementById('setDinnerStart').value = currentSettings.dinnerStart;
+            document.getElementById('setDinnerEnd').value = currentSettings.dinnerEnd;
+            document.getElementById('settingsModal').style.display = 'flex';
+        }
+        
+        function closeSettings() {
+            document.getElementById('settingsModal').style.display = 'none';
+        }
+        
+        function saveSettings() {
+            currentSettings.userName = document.getElementById('setUserName').value;
+            currentSettings.userJob = document.getElementById('setUserJob').value;
+            
+            currentSettings.userHireDate = document.getElementById('setUserHireDate').value;
+            currentSettings.userHourlyRate = parseFloat(document.getElementById('setUserHourlyRate').value) || 0;
+            
+            // [MODIF TAUX] : Sauvegarde de la valeur du taux
+            currentSettings.activityRate = parseFloat(document.getElementById('setActivityRate').value);
+
+            currentSettings.mealPrice = parseFloat(document.getElementById('setMealPrice').value) || 0; 
+            currentSettings.lunchStart = document.getElementById('setLunchStart').value || "11:00";
+            currentSettings.lunchEnd = document.getElementById('setLunchEnd').value || "14:30";
+            currentSettings.dinnerStart = document.getElementById('setDinnerStart').value || "18:30";
+            currentSettings.dinnerEnd = document.getElementById('setDinnerEnd').value || "22:00";
+            
+            localStorage.setItem(SETTINGS_KEY, JSON.stringify(currentSettings));
+            closeSettings();
+            renderHistory();
+        }
+
+        // --- GESTION SAUVEGARDE / CONGÉS / EDITION ---
+        function sauvegarder() {
+            const categories = getSelectedCategories();
+            const isHolidayEntry = categories.includes('Congés');
+            const editingId = document.getElementById('editingId').value;
+            
+            if (isHolidayEntry) {
+                sauvegarderConges(editingId);
+            } else {
+                sauvegarderHeures(editingId);
+            }
+        }
+        
+        function sauvegarderConges(editingId) {
+            if (editingId) {
+                showCustomAlert("La modification d'une période de congés doit passer par la suppression des jours existants.");
+                return;
+            }
+            
+            const startStr = document.getElementById('holidayStartInput').value;
+            const endStr = document.getElementById('holidayEndInput').value;
+
+            if (!startStr || !endStr) { showCustomAlert("Veuillez entrer une date de début et de fin pour les congés."); return; }
+            
+            const startDate = parseLocalYYYYMMDD(startStr);
+            const endDate = parseLocalYYYYMMDD(endStr);
+
+            if (startDate > endDate) { showCustomAlert("La date de fin ne peut pas précéder la date de début."); return; }
+
+            let data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            let entriesToSave = [];
+            
+            let currentDate = new Date(startDate); // Cloner la date pour l'itération
+            let existingEntriesFound = false;
+            
+            const tempDateCursor = new Date(startDate);
+            while (tempDateCursor <= endDate) {
+                const dateKey = tempDateCursor.toISOString().split('T')[0];
+                const existingIndex = data.findIndex(d => d.date === dateKey);
+
+                if (existingIndex !== -1) {
+                    existingEntriesFound = true;
+                    break;
+                }
+                tempDateCursor.setDate(tempDateCursor.getDate() + 1);
+            }
+            
+            if (existingEntriesFound) {
+                const dateKey = tempDateCursor.toISOString().split('T')[0];
+                showCustomConfirm(`Une entrée existe déjà pour le ${dateKey} ou après. Voulez-vous supprimer toutes les entrées existantes dans la plage et continuer ?`, () => {
+                    processHolidayDeletionAndGeneration(data, startDate, endDate);
+                });
+            } else {
+                processHolidayGeneration(data, startDate, endDate);
+            }
+        }
+        
+        function processHolidayDeletionAndGeneration(currentData, startDate, endDate) {
+            let filteredData = currentData.filter(d => {
+                const dDate = parseLocalYYYYMMDD(d.date);
+                if (!dDate) return true;
+                return dDate < startDate || dDate > endDate;
+            });
+            
+            // [MODIF TAUX] : Calcul des heures journalières selon le taux actuel
+            // MODIFICATION DEMANDÉE : RESTER SUR 7H FIXE (100%)
+            const dailyHours = BASE_HEURES_CONGE_PAR_JOUR_100; // Pas de multiplication par rate
+            const dailyMins = dailyHours * 60;
+
+            const reGeneratedEntries = [];
+            let currentDate = new Date(startDate);
+            while (currentDate <= endDate) {
+                const dateKey = currentDate.toISOString().split('T')[0];
+                const entry = {
+                    id: Date.now() + currentDate.getTime(), 
+                    category: "Congés",
+                    date: dateKey,
+                    start: "", end: "",
+                    p1s: "", p1e: "", p2s: "", p2e: "", p3s: "", p3e: "",
+                    p1type: "", p2type: "", p3type: "",
+                    amp: dailyMins, 
+                    eff: dailyMins, 
+                    pauseSaisie: 0,
+                    isHoliday: true
+                };
+                reGeneratedEntries.push(entry);
+                currentDate.setDate(currentDate.getDate() + 1);
+            }
+
+            filteredData.push(...reGeneratedEntries);
+            saveAndRefresh(filteredData);
+            showCustomAlert(`Période de congés enregistrée : ${reGeneratedEntries.length} jours posés.`);
+        }
+        
+        function processHolidayGeneration(currentData, startDate, endDate) {
+            const newEntries = [];
+            let currentDate = new Date(startDate);
+            
+            // [MODIF TAUX] : Calcul des heures journalières selon le taux actuel
+            // MODIFICATION DEMANDÉE : RESTER SUR 7H FIXE (100%)
+            const dailyHours = BASE_HEURES_CONGE_PAR_JOUR_100; // Pas de multiplication par rate
+            const dailyMins = dailyHours * 60;
+
+            while (currentDate <= endDate) {
+                const dateKey = currentDate.toISOString().split('T')[0];
+                const entry = {
+                    id: Date.now() + currentDate.getTime(), 
+                    category: "Congés",
+                    date: dateKey,
+                    start: "", end: "",
+                    p1s: "", p1e: "", p2s: "", p2e: "", p3s: "", p3e: "",
+                    p1type: "", p2type: "", p3type: "",
+                    amp: dailyMins, 
+                    eff: dailyMins, 
+                    pauseSaisie: 0,
+                    isHoliday: true
+                };
+                newEntries.push(entry);
+                currentDate.setDate(currentDate.getDate() + 1);
+            }
+
+            currentData.push(...newEntries);
+            saveAndRefresh(currentData);
+            showCustomAlert(`Période de congés enregistrée : ${newEntries.length} jours posés.`);
+        }
+        
+        function sauvegarderHeures(editingId) {
+            const dateVal = document.getElementById('dateInput').value;
+            const calculs = calculer(); 
+            
+            if (!dateVal) { showCustomAlert("Veuillez entrer une date."); return; }
+            if (calculs === null) { showCustomAlert("Entrez au moins Début et Fin."); return; }
+
+            const entry = {
+                id: editingId ? Number(editingId) : Date.now(),
+                category: getSelectedCategories(), 
+                date: dateVal,
+                start: document.getElementById('startInput').value,
+                end: document.getElementById('endInput').value,
+                p1s: document.getElementById('p1s').value, p1e: document.getElementById('p1e').value,
+                p2s: document.getElementById('p2s').value, p2e: document.getElementById('p2e').value,
+                p3s: document.getElementById('p3s').value, p3e: document.getElementById('p3e').value,
+                p1type: document.getElementById('p1Type').value,
+                p2type: document.getElementById('p2Type').value,
+                p3type: document.getElementById('p3Type').value,
+                amp: calculs.amp,
+                eff: calculs.eff,
+                pauseSaisie: calculs.pauseSaisie,
+                isHoliday: false
+            };
+
+            let data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            
+            if (editingId) {
+                const index = data.findIndex(d => d.id === entry.id);
+                if (index !== -1) data[index] = entry;
+                saveAndRefresh(data);
+            } else {
+                const existingIndex = data.findIndex(d => d.date === dateVal);
+                if(existingIndex !== -1) {
+                    showCustomConfirm(`Une entrée existe déjà pour le ${dateVal}. La remplacer ?`, () => { 
+                        data[existingIndex] = entry; 
+                        saveAndRefresh(data); 
+                    });
+                } else {
+                    data.push(entry);
+                    saveAndRefresh(data);
+                }
+            }
+        }
+
+        function saveAndRefresh(data) {
+            data.sort((a, b) => b.date.localeCompare(a.date));  
+            localStorage.setItem(DB_KEY, JSON.stringify(data));
+            resetForm();
+            renderHistory();
+            recalculateHolidayCounter(data);
+        }
+
+        function resetForm() {
+            document.getElementById('editingId').value = "";
+            setCategories(""); 
+            
+            document.getElementById('startInput').value = '';
+            document.getElementById('endInput').value = '';
+            document.getElementById('p1s').value = ''; document.getElementById('p1e').value = '';
+            document.getElementById('p2s').value = ''; document.getElementById('p2e').value = '';
+            document.getElementById('p3s').value = ''; document.getElementById('p3e').value = '';
+            document.getElementById('p1Type').value = 'bureau'; document.getElementById('p2Type').value = 'bureau'; document.getElementById('p3Type').value = 'bureau'; 
+            document.getElementById('p1Toggle').checked = false; document.getElementById('p2Toggle').checked = false; document.getElementById('p3Toggle').checked = false; 
+            document.getElementById('dateInput').value = new Date().toISOString().split('T')[0];
+            
+            document.getElementById('holidayStartInput').value = '';
+            document.getElementById('holidayEndInput').value = '';
+
+            document.getElementById('dispAmp').textContent = "--h--";
+            document.getElementById('dispEff').textContent = "--h--";
+            document.getElementById('inputCard').style.borderColor = "rgba(0,0,0,0.03)";
+        }
+
+        function loadEntryForEdit(id) {
+            const data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            const entry = data.find(d => d.id === id);
+
+            if (entry && entry.category.includes('Congés')) {
+                showCustomAlert("Les entrées de congé ne peuvent pas être modifiées individuellement. Veuillez la supprimer si nécessaire.");
+                return;
+            }
+            
+            if (entry) {
+                document.getElementById('editingId').value = entry.id;
+                setCategories(entry.category || ""); 
+                
+                toggleHolidayFields();
+
+                document.getElementById('dateInput').value = entry.date;
+                document.getElementById('startInput').value = entry.start || '';
+                document.getElementById('endInput').value = entry.end || '';
+                document.getElementById('p1s').value = entry.p1s || ''; document.getElementById('p1e').value = entry.p1e || '';
+                document.getElementById('p2s').value = entry.p2s || ''; document.getElementById('p2e').value = entry.p2e || '';
+                document.getElementById('p3s').value = entry.p3s || ''; document.getElementById('p3e').value = entry.p3e || ''; 
+                
+                const p1type = entry.p1type || 'bureau'; const p2type = entry.p2type || 'bureau'; const p3type = entry.p3type || 'bureau';
+                document.getElementById('p1Type').value = p1type; document.getElementById('p2Type').value = p2type; document.getElementById('p3Type').value = p3type; 
+                document.getElementById('p1Toggle').checked = (p1type === 'ext'); 
+                document.getElementById('p2Toggle').checked = (p2type === 'ext'); 
+                document.getElementById('p3Toggle').checked = (p3type === 'ext'); 
+                
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+                calculer(); 
+                
+                const card = document.getElementById('inputCard');
+                card.style.borderColor = "var(--primary)";
+                card.style.transform = "scale(1.02)";
+                setTimeout(() => card.style.transform = "scale(1)", 200);
+            }
+        }
+
+        // --- NOUVELLE LOGIQUE SUPPRESSION CONGÉS ---
+        
+        function deleteEntry(id) {
+            const data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            const targetEntry = data.find(d => d.id === id);
+            
+            if (!targetEntry) return;
+
+            // Si ce n'est pas un congé, suppression standard
+            if (!targetEntry.category || !targetEntry.category.includes('Congés')) {
+                showCustomConfirm("Supprimer cette entrée ?", () => {
+                    const newData = data.filter(d => d.id !== id);
+                    saveAndRefresh(newData);
+                });
+                return;
+            }
+
+            // Si c'est un congé, on cherche les contigus
+            const contiguousIds = findContiguousHolidays(targetEntry, data);
+            
+            // S'il n'y a que le jour lui-même, suppression standard
+            if (contiguousIds.length <= 1) {
+                showCustomConfirm("Supprimer ce jour de congé ?", () => {
+                    const newData = data.filter(d => d.id !== id);
+                    saveAndRefresh(newData);
+                });
+                return;
+            }
+
+            // Sinon, on ouvre le modal spécifique
+            const modal = document.getElementById('deleteHolidayModal');
+            const infoText = document.getElementById('holidayDeleteInfo');
+            
+            const startD = parseLocalYYYYMMDD(data.find(d=>d.id===contiguousIds[0]).date);
+            const endD = parseLocalYYYYMMDD(data.find(d=>d.id===contiguousIds[contiguousIds.length-1]).date);
+            
+            const startStr = startD.toLocaleDateString('fr-FR');
+            const endStr = endD.toLocaleDateString('fr-FR');
+            
+            infoText.innerHTML = `Ce jour fait partie d'une période de <b>${contiguousIds.length} jours</b><br>(du ${startStr} au ${endStr}).`;
+            
+            modal.style.display = 'flex';
+            
+            // Actions boutons
+            document.getElementById('btnDelPeriod').onclick = () => {
+                const newData = data.filter(d => !contiguousIds.includes(d.id));
+                saveAndRefresh(newData);
+                modal.style.display = 'none';
+                showCustomAlert(`${contiguousIds.length} jours supprimés.`);
+            };
+            
+            document.getElementById('btnDelDay').onclick = () => {
+                const newData = data.filter(d => d.id !== id);
+                saveAndRefresh(newData);
+                modal.style.display = 'none';
+            };
+            
+            document.getElementById('btnDelCancel').onclick = () => {
+                modal.style.display = 'none';
+            };
+        }
+
+        function findContiguousHolidays(target, allData) {
+            // Filtrer uniquement les congés et trier par date
+            const holidays = allData
+                .filter(d => d.category && d.category.includes('Congés'))
+                .sort((a, b) => a.date.localeCompare(b.date));
+                
+            const targetIndex = holidays.findIndex(d => d.id === target.id);
+            if (targetIndex === -1) return [target.id];
+
+            const resultIds = [target.id];
+            
+            // Chercher avant
+            let currentIdx = targetIndex - 1;
+            let expectedDate = new Date(parseLocalYYYYMMDD(target.date));
+            expectedDate.setDate(expectedDate.getDate() - 1);
+            
+            while (currentIdx >= 0) {
+                const prev = holidays[currentIdx];
+                const prevDate = parseLocalYYYYMMDD(prev.date);
+                
+                // Si la date correspond exactement au jour d'avant
+                if (prevDate.getTime() === expectedDate.getTime()) {
+                    resultIds.unshift(prev.id); // Ajouter au début
+                    expectedDate.setDate(expectedDate.getDate() - 1); // Reculer d'un jour pour la prochaine itération
+                    currentIdx--;
+                } else {
+                    break; // Rupture de séquence
+                }
+            }
+            
+            // Chercher après
+            currentIdx = targetIndex + 1;
+            expectedDate = new Date(parseLocalYYYYMMDD(target.date));
+            expectedDate.setDate(expectedDate.getDate() + 1);
+            
+            while (currentIdx < holidays.length) {
+                const next = holidays[currentIdx];
+                const nextDate = parseLocalYYYYMMDD(next.date);
+                
+                if (nextDate.getTime() === expectedDate.getTime()) {
+                    resultIds.push(next.id);
+                    expectedDate.setDate(expectedDate.getDate() + 1);
+                    currentIdx++;
+                } else {
+                    break;
+                }
+            }
+            
+            return resultIds;
+        }
+
+        function recalculateHolidayCounter(data) {
+            
+            const titleElement = document.getElementById('holidaySummaryTitle');
+            const totalJoursAnnuelsElement = document.getElementById('totalJoursAnnuels');
+            const joursPosesElement = document.getElementById('joursPoses');
+            const joursRestantsElement = document.getElementById('joursRestants');
+
+            if (!titleElement || !totalJoursAnnuelsElement || !joursPosesElement || !joursRestantsElement) {
+                return;
+            }
+
+            let joursPoses = 0;
+            let totalDaysInHistory = 0; 
+
+            data.forEach(item => {
+                if (item.category && item.category.includes('Congés')) {
+                    
+                    totalDaysInHistory++;
+                    
+                    const dObj = parseLocalYYYYMMDD(item.date);
+                    const dayOfWeek = dObj.getDay(); // 0 (Dimanche) à 6 (Samedi)
+                    
+                    if (!isFerie(item.date) && dayOfWeek >= 1 && dayOfWeek <= 6) {
+                        joursPoses += 1;
+                    }
+                }
+            });
+
+            totalJoursAnnuelsElement.textContent = TOTAL_JOURS_CONGES_ANNUELS;
+            joursPosesElement.textContent = joursPoses;
+            const joursRestants = TOTAL_JOURS_CONGES_ANNUELS - joursPoses;
+            joursRestantsElement.textContent = joursRestants;
+
+            if (totalDaysInHistory > 0 || TOTAL_JOURS_CONGES_ANNUELS > 0) {
+                document.getElementById('holidaysSummary').classList.remove('hidden');
+            } else {
+                document.getElementById('holidaysSummary').classList.add('hidden');
+            }
+        }
+
+        // --- NOUVEAU: Fonctions de calcul de paie ---
+        
+        function getAncienneteMajorationPct() {
+            if (!currentSettings.userHireDate) return 0;
+            
+            const hireDate = parseLocalYYYYMMDD(currentSettings.userHireDate);
+            if (!hireDate) return 0;
+            
+            const today = new Date();
+            const diffMs = today - hireDate;
+            const msInYear = 1000 * 60 * 60 * 24 * 365.25;
+            const ancienneteAns = Math.floor(diffMs / msInYear);
+            
+            if (ancienneteAns >= 15) return 8;
+            if (ancienneteAns >= 10) return 6;
+            if (ancienneteAns >= 5) return 4;
+            if (ancienneteAns >= 2) return 2;
+            return 0;
+        }
+
+        function calculateWeeklySalary(totalEffMins) {
+            const tauxHoraire = currentSettings.userHourlyRate || 0;
+            const totalEffHours = minsToHoursDec(totalEffMins);
+
+            if (tauxHoraire === 0 || totalEffHours <= 0) {
+                return { base: 0, sup25: 0, sup50: 0, totalHours: 0 };
+            }
+            
+            // [MODIF TAUX] : Application du taux aux seuils
+            // Si taux=0.8, la base est 35*0.8 = 28h
+            const rate = getActivityRate();
+            const baseSeuil = MAX_HEURES_BASE_SEMAINE_100 * rate;
+            const sup25Seuil = SEUIL_H_SUP_25_BASE * rate;
+
+            // Calcul : Base
+            let heuresBase = Math.min(baseSeuil, totalEffHours);
+            
+            // Calcul : Sup 25% (entre Base et Base+Sup25)
+            let heuresSup25 = Math.min(Math.max(totalEffHours - baseSeuil, 0), sup25Seuil);
+            
+            // Calcul : Sup 50% (au delà de Base+Sup25)
+            let heuresSup50 = Math.max(totalEffHours - (baseSeuil + sup25Seuil), 0);
+            
+            const salaireBase = heuresBase * tauxHoraire;
+            const salaireSup25 = heuresSup25 * tauxHoraire * TAUX_H_SUP_25;
+            const salaireSup50 = heuresSup50 * tauxHoraire * TAUX_H_SUP_50;
+            
+            return {
+                base: salaireBase,
+                sup25: salaireSup25,
+                sup50: salaireSup50,
+                totalHours: totalEffHours,
+                // On retourne aussi les seuils pour affichage
+                seuils: { base: baseSeuil, sup25: sup25Seuil }
+            };
+        }
+        
+        function checkMonthlyPayslip(year, monthLabel) {
+            const inputBrut = document.getElementById(`brutInput-${year}-${monthLabel}`);
+            const resultDiv = document.getElementById(`paieResult-${year}-${monthLabel}`);
+            
+            // Clear previous content
+            resultDiv.innerHTML = '';
+            resultDiv.style.display = 'block';
+            resultDiv.classList.remove('result-ok', 'result-error');
+            resultDiv.textContent = 'Calcul en cours...';
+
+            if (!currentSettings.userHireDate || currentSettings.userHourlyRate === 0) {
+                resultDiv.textContent = "Veuillez configurer votre Taux Horaire et Date d'Embauche dans les paramètres.";
+                resultDiv.classList.add('result-error');
+                return;
+            }
+            
+            const allData = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            const dataMonth = allData.filter(item => {
+                const d = parseLocalYYYYMMDD(item.date);
+                if (!d || d.getFullYear() != year) return false;
+                
+                const itemMonthLabel = d.toLocaleDateString('fr-FR', { month: 'long' }).charAt(0).toUpperCase() + d.toLocaleDateString('fr-FR', { month: 'long' }).slice(1);
+                return itemMonthLabel === monthLabel;
+            });
+            
+            if (dataMonth.length === 0) {
+                resultDiv.textContent = "Aucune entrée d'heure ou de congé trouvée pour ce mois.";
+                resultDiv.classList.add('result-error');
+                return;
+            }
+
+            const hourlyRate = currentSettings.userHourlyRate;
+            const totalBrutAComparer = parseFloat(inputBrut.value) || 0;
+            
+            if (totalBrutAComparer === 0) {
+                resultDiv.textContent = "Veuillez entrer le montant brut de la fiche de paie.";
+                resultDiv.classList.add('result-error');
+                return;
+            }
+
+            // [MODIF TAUX] : Récupérer le taux pour affichage
+            const rate = getActivityRate();
+            const ratePercent = (rate * 100) + "%";
+
+            // 1. Accumulation des heures effectives par semaine (en minutes), y compris les congés payés non-weekend
+            const weeklyTotals = {}; // { [year-week]: totalEffMins }
+
+            dataMonth.forEach(item => {
+                const d = parseLocalYYYYMMDD(item.date);
+                const [isoYear, isoWeek] = getWeekNumber(d);
+                const weekKey = `${isoYear}-${isoWeek}`;
+
+                let effMins = 0;
+                
+                const isHolidayEntry = item.category && item.category.includes('Congés');
+                const dayOfWeek = d.getDay(); 
+
+                if (isHolidayEntry) {
+                    if (!isFerie(item.date) && dayOfWeek >= 1 && dayOfWeek <= 6) {
+                        // Si c'est un congé, on prend la valeur enregistrée. 
+                        // IMPORTANT: Si l'entrée date d'une époque où le taux était différent, la valeur sera celle de l'époque.
+                        // C'est le comportement attendu (historique).
+                        // Si "eff" n'existe pas (vieux format), on fallback sur le taux actuel.
+                        // MODIFICATION DEMANDÉE : RESTER SUR 7H FIXE (100%) POUR LES NOUVEAUX CALCULS
+                        // Si l'entrée a déjà une valeur 'eff', on la garde. Sinon 7h.
+                        effMins = (item.eff !== undefined) ? item.eff : (BASE_HEURES_CONGE_PAR_JOUR_100 * 60);
+                    } 
+                } else {
+                    effMins = (item.eff !== undefined) ? item.eff : (item.amp - (item.pauseSaisie || 0));
+                }
+                
+                if (!weeklyTotals[weekKey]) weeklyTotals[weekKey] = 0;
+                weeklyTotals[weekKey] += effMins;
+            });
+            
+            // 2. Calcul du Salaire Brut Total (somme des salaires semaine par semaine)
+            let totalSalaryBaseMensuel = 0;
+            let totalSalarySup25 = 0;
+            let totalSalarySup50 = 0;
+            let totalHoursDec = 0;
+            
+            // Variables pour stocker les seuils utilisés (pour l'affichage)
+            let seuilBaseUsed = 0;
+
+            Object.keys(weeklyTotals).forEach(weekKey => {
+                const effMins = weeklyTotals[weekKey];
+                const result = calculateWeeklySalary(effMins);
+                
+                totalSalaryBaseMensuel += result.base;
+                totalSalarySup25 += result.sup25;
+                totalSalarySup50 += result.sup50;
+                totalHoursDec += result.totalHours;
+                
+                seuilBaseUsed = result.seuils.base; // Pour affichage
+            });
+            
+            // 3. Majoration d'ancienneté
+            const majorationPct = getAncienneteMajorationPct();
+            const majorationAnciennete = totalSalaryBaseMensuel * (majorationPct / 100);
+            
+            // 4. Total dû (Base + HS + Ancienneté)
+            const totalDu = totalSalaryBaseMensuel + totalSalarySup25 + totalSalarySup50 + majorationAnciennete;
+            const ecart = totalBrutAComparer - totalDu;
+            
+            // 5. Affichage des résultats
+            let resultMessage;
+            let resultClass;
+            
+            if (Math.abs(ecart) <= PRECISION_ECART_PAIE) {
+                resultMessage = `✅ Montants conformes (Écart: ${ecart.toFixed(2)} €). Calculé: ${totalDu.toFixed(2)} €`;
+                resultClass = 'result-ok';
+            } else {
+                const prefix = ecart > 0 ? "surplus" : "manque";
+                resultMessage = `⚠️ Écart détecté : il y a un ${prefix} de ${Math.abs(ecart).toFixed(2)} € (Calculé: ${totalDu.toFixed(2)} €)`;
+                resultClass = 'result-error';
+            }
+            
+            // --- NOUVEAU : DÉTAILS DE CALCUL À AFFICHER ---
+            // Ajout du style position:relative et de la croix de fermeture
+            const detailsHtml = `
+                <div class="calc-details" style="position:relative;">
+                    <div onclick="this.parentNode.style.display='none'" style="position:absolute; top:5px; right:10px; cursor:pointer; color:#9ca3af; font-weight:bold; font-size:1.2rem;" title="Fermer les détails">&times;</div>
+                    <div style="font-weight: bold; margin-bottom: 5px; color: var(--text); padding-right:20px;">Détails du Calcul</div>
+                    
+                    <div class="calc-row">
+                        <span class="calc-label">Taux d'Activité</span>
+                        <span>${ratePercent}</span>
+                    </div>
+                    <div class="calc-row">
+                        <span class="calc-label">Taux Horaire Utilisé</span>
+                        <span>${hourlyRate.toFixed(2)} €</span>
+                    </div>
+                    <div class="calc-row">
+                        <span class="calc-label">Ancienneté (Majoration)</span>
+                        <span>${majorationPct}%</span>
+                    </div>
+                    <div class="calc-row">
+                        <span class="calc-label">Total Heures Eff. (decimal)</span>
+                        <span>${totalHoursDec.toFixed(2)} H</span>
+                    </div>
+                    <div class="calc-row">
+                        <span class="calc-label">Salaire Base (${seuilBaseUsed.toFixed(1)}H/sem)</span>
+                        <span>+ ${totalSalaryBaseMensuel.toFixed(2)} €</span>
+                    </div>
+                    <div class="calc-row">
+                        <span class="calc-label">Majoration Ancienneté (${majorationPct}%)</span>
+                        <span>+ ${majorationAnciennete.toFixed(2)} €</span>
+                    </div>
+                    <div class="calc-row">
+                        <span class="calc-label">Heures Suppl. 25%</span>
+                        <span>+ ${totalSalarySup25.toFixed(2)} €</span>
+                    </div>
+                    <div class="calc-row">
+                        <span class="calc-label">Heures Suppl. 50%</span>
+                        <span>+ ${totalSalarySup50.toFixed(2)} €</span>
+                    </div>
+                    <div class="calc-row" style="margin-top: 15px;">
+                        <span class="calc-label" style="font-weight: 800;">TOTAL BRUT ESTIMÉ</span>
+                        <span style="font-weight: 800; color:var(--primary);">${totalDu.toFixed(2)} €</span>
+                    </div>
+                    <div class="calc-row">
+                        <span class="calc-label">Salaire Brut Fiche de Paie</span>
+                        <span style="font-weight: 800; color:#333;">${totalBrutAComparer.toFixed(2)} €</span>
+                    </div>
+                </div>
+            `;
+            // --- FIN NOUVEAU DÉTAILS ---
+            
+            resultDiv.innerHTML = `${resultMessage} ${detailsHtml}`;
+            resultDiv.classList.add(resultClass);
+            
+            // Affichage détaillé dans la console pour l'audit
+            console.log(`--- Vérification Fiche de Paie ${monthLabel} ${year} ---`);
+            console.log(`Taux Activité: ${ratePercent}`);
+            console.log(`Ancienneté: ${majorationPct}%, Ancienneté en années: ${getAncienneteMajorationPct()}`);
+            console.log(`Taux Horaire Utilisé: ${hourlyRate.toFixed(2)} €`);
+            console.log(`Total Heures Effectives (H): ${totalHoursDec.toFixed(2)}`);
+            console.log(`Salaire Base (total mensuel): ${totalSalaryBaseMensuel.toFixed(2)} €`);
+            console.log(`Salaire H. Sup. 25%: ${totalSalarySup25.toFixed(2)} €`);
+            console.log(`Salaire H. Sup. 50%: ${totalSalarySup50.toFixed(2)} €`);
+            console.log(`Majoration Ancienneté: ${majorationAnciennete.toFixed(2)} €`);
+            console.log(`TOTAL CALCULÉ (Base + HS + Ancienneté): ${totalDu.toFixed(2)} €`);
+            console.log(`Salaire Brut Fiche de Paie: ${totalBrutAComparer.toFixed(2)} €`);
+            console.log(`Écart: ${ecart.toFixed(2)} €`);
+            console.log("-----------------------------------------");
+        }
+
+        function togglePayslip(year, month) {
+            const box = document.getElementById(`payslip-box-${year}-${month}`);
+            if (box.style.display === 'none') {
+                box.style.display = 'block';
+            } else {
+                box.style.display = 'none';
+            }
+        }
+
+        // --- OBS GESTION ---
+        function getWeeklyObs(year, week) {
+            const obsData = JSON.parse(localStorage.getItem(OBS_KEY) || "{}");
+            return obsData[`${year}-W${week}`] || "";
+        }
+        function saveWeeklyObs(year, week, value) {
+            const obsData = JSON.parse(localStorage.getItem(OBS_KEY) || "{}");
+            obsData[`${year}-W${week}`] = value;
+            localStorage.setItem(OBS_KEY, JSON.stringify(obsData));
+        }
+
+        // --- HISTORIQUE RENDER ---
+        function renderHistory() {
+            const container = document.getElementById('historyList');
+            const data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            
+            if (data.length === 0) {
+                container.innerHTML = "<p style='text-align:center;color:#9ca3af;font-style:italic;'>Aucune donnée enregistrée.</p>";
+                recalculateHolidayCounter(data);
+                return;
+            }
+
+            container.innerHTML = "";
+            const hierarchy = {};
+
+            data.forEach(item => {
+                const d = parseLocalYYYYMMDD(item.date);
+                if (!d) return;
+                
+                const [isoYear, isoWeek] = getWeekNumber(d);
+                const mon = getMonday(d);
+                const thu = new Date(mon); thu.setDate(mon.getDate() + 3);
+                const monthName = thu.toLocaleDateString('fr-FR', { month: 'long' });
+                const monthLabel = monthName.charAt(0).toUpperCase() + monthName.slice(1);
+                
+                if (!hierarchy[isoYear]) hierarchy[isoYear] = {};
+                if (!hierarchy[isoYear][monthLabel]) hierarchy[isoYear][monthLabel] = {};
+                if (!hierarchy[isoYear][monthLabel][isoWeek]) hierarchy[isoYear][monthLabel][isoWeek] = [];
+                hierarchy[isoYear][monthLabel][isoWeek].push(item);
+            });
+
+            let isFirstYear = true;
+            Object.keys(hierarchy).sort((a,b)=>b-a).forEach(year => {
+                const yearDiv = document.createElement('div');
+                yearDiv.className = isFirstYear ? 'acc-group acc-open' : 'acc-group';
+                isFirstYear = false;
+
+                let yearHtml = `<div class="acc-header acc-year" onclick="this.parentElement.classList.toggle('acc-open')">
+                    <span>Année ${year}</span><span class="acc-icon">▼</span>
+                </div><div class="acc-content">`;
+
+                const months = Object.keys(hierarchy[year]);
+                months.sort((a,b) => {
+                   const wA = Object.keys(hierarchy[year][a])[0];
+                   const dateA = hierarchy[year][a][wA][0].date;
+                   const wB = Object.keys(hierarchy[year][b])[0];
+                   const dateB = hierarchy[year][b][wB][0].date;
+                   return parseLocalYYYYMMDD(dateB) - parseLocalYYYYMMDD(dateA);
+                });
+
+                months.forEach(month => {
+                    // --- CALCUL TOTAL PANIER MOIS ---
+                    let totalMonthPaniers = 0;
+                    Object.keys(hierarchy[year][month]).forEach(w => {
+                        hierarchy[year][month][w].forEach(item => {
+                            if (item.category && item.category.includes('Congés')) return; 
+
+                            const c = checkIndemnity(item);
+                            if(c.lunch) totalMonthPaniers++;
+                            if(c.dinner) totalMonthPaniers++;
+                        });
+                    });
+                    const mealPrice = currentSettings.mealPrice || 0;
+                    const totalMonthValue = (totalMonthPaniers * mealPrice).toFixed(2);
+                    
+                    const badgeHtml = totalMonthPaniers > 0 ? `<span class="month-panier-badge">${totalMonthPaniers} Pan. (${totalMonthValue} €)</span>` : '';
+                    
+                    yearHtml += `<div class="acc-group">
+                        <div class="acc-header acc-month" onclick="this.parentElement.classList.toggle('acc-open')">
+                            <div style="display:flex; align-items:center;">
+                                <span>${month}</span>
+                            </div>
+                            <div style="display:flex; align-items:center;">
+                                <button class="btn-export-mini" style="margin-right:10px; background:rgba(255,255,255,0.2);" onclick="event.stopPropagation();togglePayslip(${year}, '${month}')">🧮</button>
+                                ${badgeHtml}
+                                <span class="acc-icon">▼</span>
+                            </div>
+                        </div>
+                        <div class="acc-content" id="month-data-${year}-${month}">
+                        
+                            <!-- SECTION VÉRIFICATION FICHE DE PAIE -->
+                            <div id="payslip-box-${year}-${month}" class="payslip-check-area" style="position:relative; padding: 10px 15px; margin-bottom: 10px; background: #f7f7f7; border-radius: 12px; border: 1px solid #eee;">
+                                <!-- Croix supprimée ici -->
+                                <label style="text-transform: none; font-size: 0.8rem; margin-bottom: 5px;">Salaire Brut Fiche de Paie (€)</label>
+                                <div class="row" style="margin-bottom: 5px; gap: 5px;">
+                                    <input type="number" id="brutInput-${year}-${month}" placeholder="0.00" step="0.01" class="input-brut-paie">
+                                    <button class="btn-paie-check" onclick="checkMonthlyPayslip(${year}, '${month}')">
+                                        Vérifier ma fiche de paie
+                                    </button>
+                                </div>
+                                <div id="paieResult-${year}-${month}" class="payslip-check-result" style="display:none; text-align: left;"></div>
+                            </div>
+                            <!-- FIN SECTION VÉRIFICATION FICHE DE PAIE -->
+                        
+                        `;
+                    
+                    Object.keys(hierarchy[year][month]).sort((a,b)=>b-a).forEach(week => {
+                        const items = hierarchy[year][month][week];
+                        items.sort((a,b) => a.date.localeCompare(b.date)); 
+
+                        const refDate = parseLocalYYYYMMDD(items[0].date);
+                        const monday = getMonday(refDate);
+                        const sunday = new Date(monday); sunday.setDate(monday.getDate() + 6);
+                        const rangeStr = `${monday.getDate()}/${monday.getMonth()+1} au ${sunday.getDate()}/${sunday.getMonth()+1}`;
+
+                        let totalEff = 0, totalAmp = 0;
+                        let rows = "";
+                        
+                        // [MODIF TAUX] : Calcul de la valeur d'une journée de congé pour cette semaine
+                        // Note : on utilise le taux actuel pour l'affichage des légendes, mais les valeurs stockées sont utilisées pour le total
+                        const rate = getActivityRate();
+                        // MODIFICATION DEMANDÉE : RESTER SUR 7H FIXE (100%) POUR LES NOUVEAUX CALCULS
+                        const dailyCongesMins = BASE_HEURES_CONGE_PAR_JOUR_100 * 60; // Pas de multiplication par rate
+
+                        items.forEach(item => {
+                            // 1. Calculer les minutes brutes
+                            // Si c'est un ancien enregistrement de congé sans 'eff' explicite, on applique le taux actuel (fallback)
+                            let eff;
+                            if (item.category && item.category.includes('Congés')) {
+                                eff = (item.eff !== undefined) ? item.eff : dailyCongesMins;
+                            } else {
+                                eff = (item.eff !== undefined) ? item.eff : (item.amp - (item.pauseSaisie||0)); 
+                            }
+                            
+                            const amp = item.amp;
+                            const totalPause = amp - eff;
+                            
+                            // 2. Vérifier si c'est un jour de congé du week-end
+                            const isHolidayEntry = item.category && item.category.includes('Congés');
+                            const dObj = parseLocalYYYYMMDD(item.date);
+                            const dayOfWeek = dObj.getDay(); // 0 (Dimanche) à 6 (Samedi)
+                            
+                            // 3. Accumuler les totaux (exclure l'Effectif et l'Amplitude si PTO week-end)
+                            if (isHolidayEntry && (dayOfWeek === 0 || dayOfWeek === 6)) {
+                                totalEff += 0; 
+                                totalAmp += 0; 
+                            } else {
+                                totalEff += eff; 
+                                totalAmp += amp; 
+                            }
+
+                            // 4. Logique d'affichage (utilise les minutes brutes eff/amp)
+                            const checks = isHolidayEntry ? { lunch: false, dinner: false } : checkIndemnity(item);
+                            let checkHtml = "";
+                            if(isHolidayEntry) {
+                                checkHtml = isFerie(item.date) ? 
+                                    '<span class="badge-type badge-ferie">FÉRIÉ</span>' : 
+                                    '<span class="badge-type badge-holiday">CONGÉ</span>';
+                            } else if(checks.lunch && checks.dinner) {
+                                checkHtml = '<span class="indemnity-checks">Midi & Soir</span>';
+                            } else if(checks.lunch) {
+                                checkHtml = '<span class="indemnity-checks">Midi</span>';
+                            } else if(checks.dinner) {
+                                checkHtml = '<span class="indemnity-checks">Soir</span>';
+                            } else {
+                                checkHtml = '-';
+                            }
+
+                            const dayName = dObj.toLocaleDateString('fr-FR', { weekday:'short' }).toUpperCase();
+                            const dayNum = dObj.getDate();
+                            const pct = amp > 0 ? ((eff/amp)*100).toFixed(0) + '%' : '-';
+                            
+                            const catLabel = item.category ? `<div style="font-size:0.65rem; color:#6366f1; font-weight:bold; margin-top:2px; line-height:1; max-width:50px; white-space:normal; overflow:hidden;">${item.category}</div>` : '';
+
+                            const fmtPause = (s, e, t) => {
+                                if(!s || !e) return '-';
+                                const badge = (t === 'ext' || t === 'EXT') ? '<span class="badge-type badge-ext">EXT</span>' : '<span class="badge-type badge-bur">BUR</span>';
+                                return `${s}-${e}<br>${badge}`;
+                            };
+                            
+                            const ampDisplay = isHolidayEntry ? minsToStrDisplay(amp) : minsToStrDisplay(amp);
+                            const effDisplay = isHolidayEntry ? minsToStrDisplay(eff) : minsToStrDisplay(eff);
+                            const startDisplay = isHolidayEntry ? 'J.F.' : item.start;
+                            // [MODIF TAUX] : Affichage ajusté pour la fin théorique du congé selon le taux
+                            const endDisplay = isHolidayEntry ? minsToStr(eff) : item.end;
+                            const totalPauseDisplay = isHolidayEntry ? '-' : minsToStrDisplay(totalPause);
+
+
+                            rows += `<tr onclick="loadEntryForEdit(${item.id})">
+                                <td><div class="date-cell"><span class="date-day">${dayName}</span><span class="date-num">${dayNum}</span>${catLabel}<div style="margin-top:2px;">${checkHtml!==' - '?checkHtml:''}</div></div></td>
+                                <td>${startDisplay}</td>
+                                <td>${endDisplay}</td>
+                                <td>${isHolidayEntry ? '-' : fmtPause(item.p1s, item.p1e, item.p1type)}</td>
+                                <td>${isHolidayEntry ? '-' : fmtPause(item.p2s, item.p2e, item.p2type)}</td>
+                                <td>${isHolidayEntry ? '-' : fmtPause(item.p3s, item.p3e, item.p3type)}</td>
+                                <td>${totalPauseDisplay}</td>
+                                <td style="color:#666;">${ampDisplay}</td>
+                                <td style="color:var(--primary);font-weight:800;">${effDisplay}</td>
+                                <td>${isHolidayEntry ? '-' : pct}</td>
+                                <td>${checkHtml}</td>
+                                <td><button class="btn-del" onclick="event.stopPropagation();deleteEntry(${item.id})">✕</button></td>
+                            </tr>`;
+                        });
+                        
+                        let displayedTotalEff = totalEff;
+                        let diffEffHtml = '';
+                        let totalEffLabel = 'TOTAL EFF.';
+                        
+                        // [MODIF TAUX] : Calcul du plafond hebdo ajusté au taux
+                        const adjustedWeeklyMaxMins = MAX_HEURES_HEBDOMADAIRES_EFF_BASE * rate * 60;
+                        const overTimeMins = totalEff - adjustedWeeklyMaxMins;
+
+                        if (totalEff > adjustedWeeklyMaxMins) {
+                            displayedTotalEff = adjustedWeeklyMaxMins;
+                            totalEffLabel = 'TOTAL EFF. (Plafonné)';
+                            
+                            diffEffHtml = `<div style="text-align:right; font-size:0.75rem; padding-top:5px; color:#f59e0b; font-weight:700;">Excédent: ${minsToStrDisplay(overTimeMins)}</div>`;
+                        }
+                        
+                        const weekObs = getWeeklyObs(year, week);
+                        const pct = totalAmp > 0 ? (displayedTotalEff/totalAmp*100).toFixed(1) : "0.0";
+
+
+                        yearHtml += `<div class="acc-group">
+                            <div class="acc-header acc-week" onclick="this.parentElement.classList.toggle('acc-open')">
+                                <div style="display:flex;flex-direction:column;line-height:1.2;">
+                                    <span>Sem. ${week}</span>
+                                    <span style="font-size:0.75rem;font-weight:normal;color:#666;">${rangeStr}</span>
+                                </div>
+                                <span style="display:flex;align-items:center;gap:10px;">
+                                    <button class="btn-export-mini" onclick="event.stopPropagation();exportCSVWeek(${year},${week})">📥</button>
+                                    <span class="total-badge">${minsToStrDisplay(totalEff)}</span>
+                                    <span class="acc-icon">▼</span>
+                                </span>
+                            </div>
+                            <div class="acc-content">
+                                <div class="week-table-container">
+                                    <table>
+                                        <thead>
+                                            <tr>
+                                                <th>Date</th>
+                                                <th>Début</th>
+                                                <th>Fin</th>
+                                                <th>Pause 1</th>
+                                                <th>Pause 2</th>
+                                                <th>Pause 3</th>
+                                                <th>T.Pause</th>
+                                                <th>Amp.</th>
+                                                <th>Eff.</th>
+                                                <th>%</th>
+                                                <th>Panier</th>
+                                                <th></th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>${rows}</tbody>
+                                    </table>
+                                    <div class="weekly-total" style="background:#f8fafc; display:block;">
+                                        <div style="display:flex; justify-content:space-between; margin-bottom:4px; color:#666;">
+                                            <span>TOTAL AMP.</span>
+                                            <span>${minsToStrDisplay(totalAmp)}</span>
+                                        </div>
+                                        <div style="display:flex; justify-content:space-between; font-weight:800; color:var(--primary);">
+                                            <span>${totalEffLabel}</span>
+                                            <div style="text-align:right;">
+                                                <span>${minsToStrDisplay(displayedTotalEff)}</span>
+                                                <span style="font-size:0.8rem; font-weight:normal; margin-left:5px;">(${pct}%)</span>
+                                            </div>
+                                        </div>
+                                        ${diffEffHtml}
+                                    </div>
+                                    <div class="obs-container">
+                                        <input type="text" class="obs-input" value="${escapeHtml(weekObs)}" placeholder="Note..." onchange="saveWeeklyObs(${year}, ${week}, this.value)">
+                                    </div>
+                                </div>
+                            </div>
+                        </div>`;
+                    });
+                    yearHtml += `</div></div>`; // End Month
+                });
+                yearHtml += `</div>`; // End Year Content
+                yearDiv.innerHTML = yearHtml;
+                container.appendChild(yearDiv);
+            });
+            
+            recalculateHolidayCounter(data);
+        }
+
+        function checkIndemnity(entry) {
+            if (entry.category && entry.category.includes('Congés')) return { lunch: false, dinner: false };
+
+            const start = getMinutes(entry.start);
+            const end = getMinutes(entry.end);
+            if(start === null || end === null) return { lunch: false, dinner: false };
+
+            const lStart = getMinutes(currentSettings.lunchStart || "11:00");
+            const lEnd = getMinutes(currentSettings.lunchEnd || "14:30");
+            const dStart = getMinutes(currentSettings.dinnerStart || "18:30");
+            const dEnd = getMinutes(currentSettings.dinnerEnd || "22:00");
+
+            function covers(rangeS, rangeE, s, e) {
+                let ee = e < s ? e + 1440 : e;
+                return s <= rangeS && ee >= rangeE;
+            }
+            
+            let totalPause = 0;
+            if(entry.p1s) totalPause += (getMinutes(entry.p1e) - getMinutes(entry.p1s));
+            if(entry.p2s) totalPause += (getMinutes(entry.p2e) - getMinutes(entry.p2s));
+            if(entry.p3s) totalPause += (getMinutes(entry.p3e) - getMinutes(entry.p3s));
+            if(totalPause < 0) totalPause += 1440; 
+
+            const isExt = (type) => type && type.toLowerCase() === 'ext';
+            
+            const hasExt = (isExt(entry.p1type) && entry.p1s) || 
+                           (isExt(entry.p2type) && entry.p2s) || 
+                           (isExt(entry.p3type) && entry.p3s);
+            
+            const hasCategory = entry.category && entry.category.length > 0;
+            
+            if (!hasCategory) {
+                // Si aucune catégorie n'est sélectionnée, c'est considéré comme un service normal.
+                // La règle de l'indemnité repas nécessite une pause non-rémunérée de moins d'1h ou une pause EXT.
+                // Attention: l'implémentation originale ne vérifiait pas si la pause non-rémunérée est bien dans le créneau.
+                // Ici, on part du principe que si une pause totale est > 60 min ET il n'y a pas de pause EXT,
+                // l'indemnité n'est pas due. Si la pause est <= 60 min OU il y a une pause EXT, on vérifie l'amplitude.
+                // Je vais utiliser la logique la plus permissive (vérifier si l'amplitude couvre le créneau si totalPause <= 60 ou s'il y a une pause EXT)
+                if(totalPause > 60 && !hasExt) return { lunch: false, dinner: false };
+            }
+            
+            return { 
+                lunch: covers(lStart, lEnd, start, end), 
+                dinner: covers(dStart, dEnd, start, end) 
+            };
+        }
+
+        // --- EXPORT CSV/JSON ---
+        function escapeCsv(text) {
+            if (!text) return "";
+            const str = String(text);
+            // Si le texte contient un point-virgule (séparateur CSV), un retour à la ligne ou un guillemet,
+            // il doit être encapsulé et les guillemets doublés.
+            if (str.includes(";") || str.includes("\n") || str.includes('"')) {
+                return '"' + str.replace(/"/g, '""') + '"';
+            }
+            return str;
+        }
+
+        function downloadFile(csvContent, filename) {
+            // FIX: Reconstitution correcte de la fonction
+            const blob = new Blob(["\ufeff", csvContent], { type: 'text/csv;charset=utf-8;' });
+            const link = document.createElement("a");
+            const url = URL.createObjectURL(blob);
+            link.setAttribute("href", url); link.setAttribute("download", filename);
+            document.body.appendChild(link); link.click(); document.body.removeChild(link);
+        }
+
+        function generateWeeklySheetCSV(data, year, week) {
+            const userName = currentSettings.userName || "";
+            const userJob = currentSettings.userJob || "";
+
+            let mondayDate;
+            if (data.length > 0) {
+                mondayDate = getMonday(parseLocalYYYYMMDD(data[0].date));
+            } else {
+                return ""; 
+            }
+            
+            const fmtDate = (d) => {
+                return d.toLocaleDateString('fr-FR');
+            };
+
+            const mondayStr = fmtDate(mondayDate);
+            const sundayDate = new Date(mondayDate); sundayDate.setDate(mondayDate.getDate() + 6);
+            const sundayStr = fmtDate(sundayDate);
+
+            let csv = "SARL AMBULANCES VOLPE - FEUILLE DE ROUTE HEBDOMADAIRE,,,,,,,,,,,\n";
+            csv += `NOM:;${escapeCsv(userName)};SEMAINE:;${week};DU:;${mondayStr};AU:;${sundayStr};EMPLOI:;${escapeCsv(userJob)};CCA;;\n`;
+            csv += ";;FERIERS;DEBUT;FIN;AMPLITUDE;PAUSES;;;;EFFECTIF;INDEMNITES\n";
+            csv += ";;;;;;DEBUT;FIN;LIEU;PAUSES;EFFECTIF;PANIER\n";
+            csv += "SI NUIT DIM-LUN;;;;;;;;;;;;\n";
+            csv += ";;;;;;;;;;;;\n";
+
+            const days = ["LUNDI", "MARDI", "MERCREDI", "JEUDI", "VENDREDI", "SAMEDI", "DIMANCHE"];
+            let totalWeekAmp = 0;
+            let totalWeekEff = 0;
+            
+            // [MODIF TAUX]
+            const rate = getActivityRate();
+            // MODIFICATION DEMANDÉE : RESTER SUR 7H FIXE (100%) POUR LES NOUVEAUX CALCULS
+            const dailyCongesMins = BASE_HEURES_CONGE_PAR_JOUR_100 * 60; // Pas de multiplication par rate
+
+            for (let i = 0; i < 7; i++) {
+                const loopDate = new Date(mondayDate);
+                loopDate.setDate(mondayDate.getDate() + i);
+                
+                const y = loopDate.getFullYear();
+                const m = String(loopDate.getMonth() + 1).padStart(2, '0');
+                const d = String(loopDate.getDate()).padStart(2, '0');
+                const currentDateStr = `${y}-${m}-${d}`;
+                const dateDisplay = `${d}`; 
+
+                const entry = data.find(item => item.date === currentDateStr);
+                const dayName = days[i];
+                
+                if (entry) {
+                    const isHoliday = entry.category && entry.category.includes('Congés');
+                    const dObj = parseLocalYYYYMMDD(entry.date);
+                    const dayOfWeek = dObj.getDay();
+
+                    // Si c'est un ancien congé sans 'eff' stocké, on utilise le calcul dynamique
+                    const effRaw = (entry.eff !== undefined) ? entry.eff : dailyCongesMins;
+                    const ampRaw = entry.amp;
+
+                    // Accumulation des totaux hebdomadaires
+                    if (!isHoliday || (dayOfWeek !== 0 && dayOfWeek !== 6)) {
+                        totalWeekAmp += ampRaw;
+                        totalWeekEff += effRaw;
+                    }
+                    
+                    if (isHoliday) {
+                        const effStr = minsToStr(effRaw);
+                        const ferie = isFerie(currentDateStr) ? "OUI" : "NON";
+                        const indStr = isFerie(currentDateStr) ? "FÉRIÉ" : "CONGÉ";
+                        
+                        csv += `${dayName};${dateDisplay};${ferie};CONGÉ;;;;;;;${effStr};${indStr}\n`;
+                        
+                    } else {
+                        const eff = (entry.eff !== undefined) ? entry.eff : (entry.amp - (entry.pauseSaisie||0));
+                        const ampStr = minsToStr(entry.amp);
+                        const effStr = minsToStr(eff);
+                        const totalPause = entry.amp - eff;
+                        const totalPauseStr = minsToStr(totalPause);
+                        
+                        // Pause 1
+                        let p1Start = entry.p1s ? (entry.p1s + ":00") : "";
+                        let p1End = entry.p1e ? (entry.p1e + ":00") : "";
+                        let p1Loc = "";
+                        if(entry.p1type && entry.p1type.toLowerCase() === 'ext') p1Loc = "EXT";
+                        else if(entry.p1type === 'bureau' && (entry.p1s||entry.p1e)) p1Loc = "BUR";
+                        
+                        // Pause 2 (pour la feuille Excel, on n'utilise que 3 colonnes de pause)
+                        // On doit consolider toutes les pauses dans le modèle de feuille Excel
+                        
+                        const s = checkIndemnity(entry);
+                        let indStr = "";
+                        if(s.lunch && s.dinner) indStr = "MIDI + SOIR";
+                        else if(s.lunch) indStr = "MIDI";
+                        else if(s.dinner) indStr = "SOIR";
+                        
+                        // Formatage pour la ligne standard (on utilise les colonnes P1 pour les données)
+                        csv += `${dayName};${dateDisplay};;${entry.start}:00;${entry.end}:00;${ampStr};${p1Start};${p1End};${p1Loc};${totalPauseStr};${effStr};${indStr}\n`;
+                    }
+                } else {
+                    csv += `${dayName};${dateDisplay};;;;;;;;;;;\n`;
+                }
+                csv += ";;;;;;;;;;;;\n"; 
+                csv += ";;;;;;;;;;;;\n"; 
+            }
+
+            const totalAmpStr = minsToStr(totalWeekAmp);
+            
+            // [MODIF TAUX] : Plafond export CSV ajusté
+            const adjustedWeeklyMaxMins = MAX_HEURES_HEBDOMADAIRES_EFF_BASE * rate * 60;
+            const displayedTotalEff = Math.min(totalWeekEff, adjustedWeeklyMaxMins);
+            const totalEffStr = minsToStr(displayedTotalEff);
+            
+            csv += `TOTAL SEMAINE;;;;;${totalAmpStr};;;;;${totalEffStr};;\n`;
+            csv += ";;;;;;;;;;;;\n"; 
+            
+            const weeklyObs = getWeeklyObs(year, week);
+            csv += `OBSERVATIONS:;${escapeCsv(weeklyObs)};;;;;;;;;;\n`; 
+
+            return csv;
+        }
+
+
+        function exportCSV() {
+            const data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            if(data.length === 0) { showCustomAlert("Rien à exporter"); return; }
+            
+            let csv = "Date;Categorie;Debut;Fin;Pause Totale;Amplitude;Effectif;Indem. Midi;Indem. Soir\n"; 
+            
+            // [MODIF TAUX]
+            const rate = getActivityRate();
+            // MODIFICATION DEMANDÉE : RESTER SUR 7H FIXE (100%) POUR LES NOUVEAUX CALCULS
+            const dailyCongesMins = BASE_HEURES_CONGE_PAR_JOUR_100 * 60; // Pas de multiplication par rate
+
+            data.forEach(row => {
+                const isHoliday = row.category && row.category.includes('Congés');
+
+                if(isHoliday) {
+                    // Fallback sur le calcul dynamique si 'eff' n'existe pas
+                    const eff = (row.eff !== undefined) ? row.eff : dailyCongesMins;
+                    const indStr = isFerie(row.date) ? "FÉRIÉ" : "CONGÉ";
+                    csv += `${row.date};${escapeCsv(row.category)};;${minsToStr(eff)};;${minsToStr(eff)};${minsToStr(eff)};${indStr};${indStr}\n`;
+                } else {
+                    const s = checkIndemnity(row);
+                    const eff = (row.eff !== undefined) ? row.eff : (row.amp - (row.pauseSaisie||0));
+                    const pause = row.amp - eff;
+                    csv += `${row.date};${escapeCsv(row.category||"")};${row.start};${row.end};${minsToStr(pause)};${minsToStr(row.amp)};${minsToStr(eff)};${s.lunch?'OUI':'NON'};${s.dinner?'OUI':'NON'}\n`;
+                }
+            });
+            downloadFile(csv, "export_total.csv");
+        }
+        
+        function exportCSVWeek(year, week) {
+            const data = JSON.parse(localStorage.getItem(DB_KEY) || "[]");
+            const weekData = data.filter(d => {
+                const dateObj = parseLocalYYYYMMDD(d.date);
+                if(!dateObj) return false;
+                const [y, w] = getWeekNumber(dateObj);
+                return y === year && w === week;
+            });
+            if(weekData.length === 0) { showCustomAlert("Semaine vide"); return; }
+            const csvContent = generateWeeklySheetCSV(weekData, year, week);
+            downloadFile(csvContent, `FEUILLE_ROUTE_S${week}_${year}.csv`);
+        }
+
+        function escapeHtml(text) {
+            if (!text) return "";
+            return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#039;");
+        }
+
+        function downloadJSON() {
+            const db = localStorage.getItem(DB_KEY);
+            const obs = localStorage.getItem(OBS_KEY);
+            const set = localStorage.getItem(SETTINGS_KEY);
+            const backup = { db: JSON.parse(db||"[]"), obs: JSON.parse(obs||"{}"), settings: JSON.parse(set||"{}") };
+            const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement("a");
+            a.href = url; a.download = `backup_ambu_${todayStr}.json`;
+            document.body.appendChild(a); a.click(); document.body.removeChild(a);
+        }
+
+        function restoreJSON(input) {
+            const file = input.files[0];
+            if (!file) return;
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                try {
+                    const json = JSON.parse(e.target.result);
+                    let newDb = [], newObs = {}, newSet = {};
+                    let isV2 = false;
+
+                    if (Array.isArray(json)) {
+                        newDb = json;
+                    } else if (json && json.db && Array.isArray(json.db)) {
+                        newDb = json.db;
+                        newObs = json.obs || {};
+                        newSet = json.settings || {};
+                        isV2 = true;
+                    } else {
+                        throw new Error("Format de fichier non reconnu ou corrompu.");
+                    }
+
+                    if (newDb.length > 0 && typeof newDb[0] !== 'object') {
+                        throw new Error("Données de base de données invalides.");
+                    }
+
+                    showCustomConfirm(`Restaurer ${newDb.length} entrées ? Cela écrasera les données actuelles.`, () => {
+                        try {
+                            localStorage.setItem(DB_KEY, JSON.stringify(newDb));
+                            if(isV2) {
+                                localStorage.setItem(OBS_KEY, JSON.stringify(newObs));
+                                localStorage.setItem(SETTINGS_KEY, JSON.stringify(newSet));
+                            }
+                            currentSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) || JSON.stringify(DEFAULT_SETTINGS));
+                            renderHistory();
+                            resetForm();
+                            recalculateHolidayCounter(newDb);
+                            showCustomAlert("Restauration réussie !");
+                        } catch (writeErr) {
+                            showCustomAlert("Erreur lors de l'écriture : " + writeErr.message);
+                        }
+                    });
+
+                } catch (err) {
+                    console.error(err);
+                    showCustomAlert("Erreur : " + err.message);
+                }
+                input.value = '';
+            };
+            
+            reader.onerror = function() {
+                showCustomAlert("Impossible de lire le fichier.");
+                input.value = '';
+            };
+            
+            reader.readAsText(file);
+        }
+        
+        // Initial call to load data and render the view
+        renderHistory();
+    </script>
+</body>
+</html>
